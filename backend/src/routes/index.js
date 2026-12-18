@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { optionalAuth, requireAgentKey, requireAuth, requireRole } from '../middleware/auth.js';
 import { batchSchema } from '../services/ingestion.js';
 import * as monitoring from '../controllers/monitoringController.js';
+import * as devices from '../controllers/devicesController.js';
+import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
 import * as auth from '../controllers/authController.js';
@@ -62,6 +64,28 @@ api.get('/monitoring/flows', requireAuth, validate({ query: monitoring.flowsQuer
 api.get('/monitoring/flows/:flowId', requireAuth, validate({ params: flowIdParam }), monitoring.flowDetail);
 api.get('/monitoring/metrics', requireAuth, validate({ query: monitoring.windowQuery }), monitoring.metrics);
 api.get('/monitoring/host-windows', requireAuth, validate({ query: monitoring.hostWindowQuery }), monitoring.hostWindows);
+
+// ── Devices ──
+// Sweeps send packets to a whole subnet: analysts/admins only, max 3 per 5 minutes.
+const sweepLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, limit: 3, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { error: { message: 'Too many sweeps, wait a few minutes' } },
+});
+api.get('/devices', requireAuth, validate({ query: devices.listQuery }), devices.list);
+api.post('/devices/sweep', requireAuth, requireRole('analyst'), sweepLimiter, validate({ body: devices.sweepBody }), devices.sweep);
+api.get('/devices/:id', requireAuth, validate({ params: devices.idParam }), devices.detail);
+api.patch('/devices/:id', requireAuth, requireRole('analyst'),
+  validate({ params: devices.idParam, body: devices.labelBody }), devices.setLabel);
+
+// ── Diagnostics ── (running tests: analysts/admins, 20 per minute)
+const diagLimiter = rateLimit({
+  windowMs: 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { error: { message: 'Too many diagnostics, slow down' } },
+});
+api.post('/diagnostics', requireAuth, requireRole('analyst'), diagLimiter, validate({ body: diagnostics.runBody }), diagnostics.run);
+api.get('/diagnostics', requireAuth, validate({ query: diagnostics.listQuery }), diagnostics.list);
+api.get('/diagnostics/probes', requireAuth, validate({ query: diagnostics.probesQuery }), diagnostics.probes);
+api.get('/diagnostics/:id', requireAuth, validate({ params: diagnostics.idParam }), diagnostics.detail);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

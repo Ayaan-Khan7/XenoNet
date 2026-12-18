@@ -6,6 +6,7 @@ import { connectDatabase } from './config/db.js';
 import { createApp } from './app.js';
 import { initSockets } from './sockets/index.js';
 import { logger } from './utils/logger.js';
+import { startDeviceStatusJob } from './services/devices.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -27,6 +28,7 @@ server.on('error', (err) => {
 // Not awaited on purpose: the API starts even if MongoDB is still down,
 // so the health endpoint can tell you what is wrong.
 connectDatabase();
+startDeviceStatusJob(); // marks devices offline when not seen for 5 minutes
 
 async function shutdown(signal) {
   logger.info(`${signal} received, shutting down`);

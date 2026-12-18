@@ -6,6 +6,8 @@ import { Loader } from './components/ui/Feedback.jsx';
 import { LoginPage, SetupPage, OfflinePage } from './pages/AuthPages.jsx';
 import Overview from './pages/Overview.jsx';
 import Settings from './pages/Settings.jsx';
+import Devices from './pages/Devices.jsx';
+import Diagnostics from './pages/Diagnostics.jsx';
 import ComingSoon from './pages/ComingSoon.jsx';
 import { NAV_ITEMS } from './navigation.js';
 
@@ -22,6 +24,8 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Overview />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="devices" element={<Devices />} />
+        <Route path="diagnostics" element={<Diagnostics />} />
         {NAV_ITEMS.filter((i) => i.milestone).map((i) => (
           <Route key={i.path} path={i.path.slice(1)} element={<ComingSoon />} />
         ))}

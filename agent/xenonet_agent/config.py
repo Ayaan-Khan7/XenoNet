@@ -56,8 +56,34 @@ class Settings(BaseSettings):
     local_cidrs: str = Field("10.0.0.0/8,172.16.0.0/12,192.168.0.0/16", alias="XENONET_LOCAL_CIDRS")
     # Only IPs inside these may ever be restricted (Milestone 9).
     lab_cidrs: str = Field("192.168.56.0/24", alias="XENONET_LAB_CIDRS")
+    # Networks you own/are authorized to ARP-sweep. Default: only the VirtualBox lab.
+    sweep_cidrs: str = Field("192.168.56.0/24", alias="XENONET_SWEEP_CIDRS")
 
-    @field_validator("lab_cidrs", "local_cidrs")
+    # ── discovery & probes (Milestone 3) ──
+    discovery_enabled: bool = Field(True, alias="XENONET_DISCOVERY_ENABLED")  # passive ARP-table reading
+    discovery_interval: float = Field(60.0, alias="XENONET_DISCOVERY_INTERVAL", ge=15)
+    probe_targets: str = Field("gateway,1.1.1.1", alias="XENONET_PROBE_TARGETS")  # "gateway" = default gateway
+    probe_interval: float = Field(60.0, alias="XENONET_PROBE_INTERVAL", ge=15)
+
+    @field_validator("probe_targets")
+    @classmethod
+    def _validate_probe_targets(cls, value: str) -> str:
+        from xenonet_agent.validation import validate_target
+
+        for t in value.split(","):
+            if t.strip() and t.strip() != "gateway":
+                validate_target(t.strip())
+        return value
+
+    @property
+    def probe_target_list(self) -> list[str]:
+        return [t.strip() for t in self.probe_targets.split(",") if t.strip()]
+
+    @property
+    def sweep_networks(self) -> list[Network]:
+        return _parse_cidrs(self.sweep_cidrs)
+
+    @field_validator("lab_cidrs", "local_cidrs", "sweep_cidrs")
     @classmethod
     def _validate_cidrs(cls, value: str) -> str:
         _parse_cidrs(value)  # fail at startup, not during an incident
@@ -69,7 +95,15 @@ class Settings(BaseSettings):
 
     @property
     def local_networks(self) -> list[Network]:
-        return _parse_cidrs(self.local_cidrs)
+        """Configured ranges PLUS the subnets this machine is attached to.
+        (Many campus/ISP networks use addresses outside the private ranges.)"""
+        from xenonet_agent.netinfo import own_networks
+
+        nets = _parse_cidrs(self.local_cidrs)
+        for n in own_networks():
+            if not any(n["network"].subnet_of(x) for x in nets if x.version == n["network"].version):
+                nets.append(n["network"])
+        return nets
 
 
 settings = Settings()

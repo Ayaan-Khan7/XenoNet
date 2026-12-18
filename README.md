@@ -105,11 +105,47 @@ attacker and target traffic on a network you can fully observe.
 `GET /api/monitoring/summary?minutes=15` · `/flows?ip=&port=&protocol=&tcpState=&source=` ·
 `/flows/:flowId` (with features) · `/metrics?minutes=` · `/host-windows?hostIp=` · `/agents`
 
+## Devices & diagnostics (Milestone 3)
+
+**Device Inventory** (`/devices`) lists devices this machine has seen on its local network:
+- *this machine* and the *default gateway* (flagged);
+- **ARP table** neighbours, read passively every minute (`arp -a` / `ip neigh`, no packets sent);
+- hosts seen in **traffic** (labelled `simulation` when they come from the simulator);
+- **ARP sweep** results: opt-in, analyst/admin only, rate-limited and audited. It is refused unless the
+  network is inside `XENONET_SWEEP_CIDRS` (default: only the VirtualBox lab `192.168.56.0/24`), is directly
+  attached, and is at most a /24.
+
+A device goes **offline** after 5 minutes without being seen; every change is kept in its history.
+Randomized ("private") MAC addresses are flagged. The app does not guess manufacturers from them.
+
+**Network Diagnostics** (`/diagnostics`) runs real tests through the agent and stores each result:
+
+| Test | What it tells you |
+|---|---|
+| Connectivity | interface → gateway → internet by IP → DNS → HTTPS; the first failing step locates the fault |
+| Ping | reachability, latency min/avg/max, jitter, packet loss |
+| Traceroute | router-by-router path (`tracert -d`) |
+| DNS | system resolver vs 1.1.1.1: rcode, answers, latency |
+| HTTP(S) | status, response time, redirects, TLS certificate expiry |
+| TCP port | open / refused / timeout for **one** port (not a scan) |
+| Interfaces | addresses, gateway, DNS servers, error/drop counters |
+
+The agent also pings the gateway and 1.1.1.1 every minute. These probes are real in every mode and
+give availability, latency and loss figures.
+
+**Safety:** targets must be a literal IP or a valid hostname (or an http(s) URL), validated in the backend
+**and** again in the agent. Commands run with an argument list, never a shell, under hard timeouts, so input
+such as `8.8.8.8 & del …` is rejected with 400 and never reaches the OS.
+
+API: `GET /api/devices?q=&status=` · `GET/PATCH /api/devices/:id` · `POST /api/devices/sweep {cidr}` ·
+`POST /api/diagnostics {test,target,options}` (202; result via Socket.IO `diagnostic:finished`) ·
+`GET /api/diagnostics` · `GET /api/diagnostics/:id` · `GET /api/diagnostics/probes?minutes=60`
+
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 18 tests: auth/RBAC/audit + ingestion/monitoring (separate test DBs)
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 16 tests: flow table, hand-checked features, simulator, pcap replay, outage buffering
+cd backend; npm test                                   # 29 tests: auth/RBAC/audit, ingestion/monitoring, devices/diagnostics (separate test DBs, fake agent)
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 58 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -129,8 +165,8 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 |---|---|---|
 | M1 | Foundation: services, MongoDB, auth + RBAC + audit, health, dashboard shell | ✅ |
 | M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ✅ |
-| M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ⏳ |
-| M4 | Dashboard: Live Monitoring, Network Map (SVG), Devices, Diagnostics | |
+| M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ✅ |
+| M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | |
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | |
 | M7 | Incident correlation | |

@@ -12,11 +12,15 @@ import platform
 import time
 from contextlib import asynccontextmanager
 
+from typing import Literal
+
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from pydantic import BaseModel, Field
 
 from xenonet_agent import __version__, system_info
 from xenonet_agent.config import settings
 from xenonet_agent.pipeline import Pipeline
+from xenonet_agent.validation import InvalidTarget
 
 
 def require_internal_token(x_xenonet_internal_token: str | None = Header(default=None)) -> None:
@@ -70,6 +74,72 @@ def create_app(pipeline: Pipeline | None) -> FastAPI:
             "lab_cidrs": [str(n) for n in settings.lab_networks],
             "interfaces": system_info.interfaces(),
             "pipeline": snap,
+            "sweep_cidrs": [str(n) for n in settings.sweep_networks],
         }
 
+    # ── Diagnostics (Milestone 3): fixed set of tests, validated targets ──
+    @app.post("/diagnostics/run")
+    def run_diagnostic(req: DiagnosticRequest) -> dict:
+        # Plain `def`: FastAPI runs it in a worker thread, so a slow traceroute
+        # never blocks other requests such as /health.
+        started = time.time()
+        try:
+            result = _dispatch(req)
+        except InvalidTarget as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        except (TypeError, ValueError) as exc:  # e.g. options.count = "abc"
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"invalid option: {exc}") from exc
+        result["durationMs"] = round((time.time() - started) * 1000)
+        return result
+
+    # ── Discovery ──
+    @app.get("/discovery/devices")
+    def current_devices() -> dict:
+        from xenonet_agent.discovery.inventory import collect_devices
+
+        return {"devices": collect_devices()}
+
+    @app.post("/discovery/sweep")
+    def sweep(req: SweepRequest) -> dict:
+        from xenonet_agent.discovery.arp_sweep import SweepNotAllowed, arp_sweep
+
+        try:
+            return {**arp_sweep(req.cidr, settings.sweep_networks), "agentId": settings.agent_id}
+        except SweepNotAllowed as exc:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+
     return app
+
+
+class DiagnosticRequest(BaseModel):
+    test: Literal["ping", "traceroute", "dns", "http", "tcp", "interfaces", "connectivity"]
+    target: str = Field("", max_length=300)
+    options: dict = Field(default_factory=dict)
+
+
+class SweepRequest(BaseModel):
+    cidr: str = Field(..., max_length=43)
+
+
+def _dispatch(req: DiagnosticRequest) -> dict:
+    from xenonet_agent.diagnostics import connectivity, dns_check, http_check, interfaces, ping, tcp_check, traceroute
+
+    o = req.options
+    match req.test:
+        case "ping":
+            return ping.ping(req.target, count=o.get("count", 4), timeout_ms=o.get("timeoutMs", 1000))
+        case "traceroute":
+            return traceroute.traceroute(req.target, max_hops=o.get("maxHops", 20))
+        case "dns":
+            return dns_check.dns_check(req.target, record=str(o.get("record", "A")), compare=bool(o.get("compare", True)))
+        case "http":
+            return http_check.http_check(req.target)
+        case "tcp":
+            if "port" not in o:
+                raise InvalidTarget("tcp test needs options.port")
+            return tcp_check.tcp_check(req.target, o["port"])
+        case "interfaces":
+            return interfaces.interface_report()
+        case "connectivity":
+            return connectivity.connectivity_check(name=req.target or connectivity.DEFAULT_NAME)
+    raise InvalidTarget("unknown test")

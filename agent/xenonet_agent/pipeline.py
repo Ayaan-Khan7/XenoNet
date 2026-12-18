@@ -49,6 +49,9 @@ class Pipeline:
         self._flows: deque[dict] = deque()
         self._host_windows: deque[dict] = deque()
         self._metrics: deque[dict] = deque(maxlen=2000)
+        self._devices: deque[dict] = deque(maxlen=5000)
+        self._probes: deque[dict] = deque(maxlen=2000)
+        self.last_discovery: dict = {"at": None, "devices": 0, "error": None}
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._replay_flushed = False
@@ -72,7 +75,8 @@ class Pipeline:
     def start(self) -> None:
         self.stats["startedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.source.start(self.on_packet)
-        for target, name in ((self._housekeeping_loop, "housekeeping"), (self._sender_loop, "sender")):
+        loops = [(self._housekeeping_loop, "housekeeping"), (self._sender_loop, "sender"), (self._monitor_loop, "monitor")]
+        for target, name in loops:
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -117,12 +121,43 @@ class Pipeline:
             except Exception:  # never let one bad tick kill monitoring
                 log.exception("housekeeping tick failed")
 
+    # ── device discovery + latency probes (real measurements in every mode) ──
+    def discover_now(self) -> None:
+        from xenonet_agent.discovery.inventory import collect_devices
+
+        try:
+            found = collect_devices()
+            self._devices.extend(found)
+            self.last_discovery = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                   "devices": len(found), "error": None}
+        except Exception as exc:
+            self.last_discovery = {**self.last_discovery, "error": str(exc)[:200]}
+            log.warning("device discovery failed: %s", exc)
+
+    def _monitor_loop(self) -> None:
+        from xenonet_agent.diagnostics.probes import run_probes
+
+        next_discovery = next_probe = time.time() + 2
+        while not self._stop.wait(1.0):
+            now = time.time()
+            if self.s.discovery_enabled and now >= next_discovery:
+                self.discover_now()
+                next_discovery = now + self.s.discovery_interval
+            if self.s.probe_target_list and now >= next_probe:
+                try:
+                    self._probes.extend(run_probes(self.s.probe_target_list))
+                except Exception:
+                    log.exception("latency probes failed")
+                next_probe = now + self.s.probe_interval
+
     # ── sending ──
     def _take_batch(self) -> dict | None:
         flows = [self._flows.popleft() for _ in range(min(len(self._flows), self.s.batch_max_flows))]
         windows = [self._host_windows.popleft() for _ in range(len(self._host_windows))]
         metrics = [self._metrics.popleft() for _ in range(len(self._metrics))]
-        if not (flows or windows or metrics):
+        devices = [self._devices.popleft() for _ in range(len(self._devices))]
+        probes = [self._probes.popleft() for _ in range(len(self._probes))]
+        if not (flows or windows or metrics or devices or probes):
             return None
         return {
             "agentId": self.s.agent_id,
@@ -131,6 +166,8 @@ class Pipeline:
             "flows": flows,
             "hostWindows": windows,
             "interfaceMetrics": metrics,
+            "devices": devices,
+            "probes": probes,
             "agentStats": self.snapshot(compact=True),
         }
 
@@ -193,6 +230,7 @@ class Pipeline:
             snap["source"] = self.source.describe()
             snap["bufferBytes"] = self.buffer.size_bytes()
             snap["bufferDroppedBatches"] = self.buffer.dropped_batches
+            snap["discovery"] = self.last_discovery
         else:
             snap["sourceError"] = self.source.error
         return snap

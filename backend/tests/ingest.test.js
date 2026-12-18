@@ -6,10 +6,11 @@ import { randomUUID } from 'node:crypto';
 
 process.env.XENONET_MONGO_URI = 'mongodb://127.0.0.1:27017/xenonet_test_ingest';
 process.env.NODE_ENV = 'test';
-process.env.LOG_LEVEL = 'silent';
+process.env.LOG_LEVEL = process.env.TEST_LOG_LEVEL || 'silent';
 
 const mongoose = (await import('mongoose')).default;
 const { createApp } = await import('../src/app.js');
+const { resetDatabase } = await import('./helpers.js');
 const { env } = await import('../src/config/env.js');
 const { NetworkMetric } = await import('../src/models/NetworkMetric.js');
 
@@ -69,8 +70,7 @@ const batch = (over = {}) => ({
 
 before(async () => {
   await mongoose.connect(process.env.XENONET_MONGO_URI, { serverSelectionTimeoutMS: 3000 });
-  await mongoose.connection.dropDatabase();
-  await NetworkMetric.createCollection(); // time-series collection must exist before inserts
+  await resetDatabase();
   server = createApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;
   await call('POST', '/auth/setup', { name: 'Admin', email: 'a@xenonet.test', password: 'Sup3rSecretPass' });

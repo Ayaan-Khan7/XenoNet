@@ -33,3 +33,6 @@ export function StatusDot({ status = 'unknown', pulse = false }) {
 }
 
 export const ROLE_COLOR = { admin: 'brand', analyst: 'blue', viewer: 'gray' };
+
+// Diagnostic result status → badge colour
+export const RESULT_COLOR = { pass: 'green', warn: 'yellow', fail: 'red', error: 'orange', running: 'blue' };

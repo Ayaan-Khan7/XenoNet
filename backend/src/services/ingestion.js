@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { NetworkEvent } from '../models/NetworkEvent.js';
 import { NetworkMetric } from '../models/NetworkMetric.js';
 import { HostWindow } from '../models/HostWindow.js';
+import { ProbeSample } from '../models/ProbeSample.js';
+import { upsertAgentDevices, upsertTrafficHosts } from './devices.js';
 import { emit } from '../sockets/index.js';
 import { logger } from '../utils/logger.js';
 
@@ -56,6 +58,31 @@ const metricSchema = z.object({
   linkSpeedMbps: z.number().min(0),
 });
 
+const mac = z.string().regex(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/, 'invalid MAC');
+const deviceSchema = z.object({
+  ip,
+  mac: mac.nullable(),
+  macRandomized: z.boolean(),
+  hostname: z.string().max(255).nullable().optional(),
+  method: z.enum(['self', 'arp_table']),
+  arpType: z.string().max(20).optional(),
+  isSelf: z.boolean(),
+  isGateway: z.boolean(),
+  seenAt: iso,
+});
+
+const probeSchema = z.object({
+  ts: iso,
+  target: ip,
+  targetKind: z.enum(['gateway', 'internet']),
+  reachable: z.boolean(),
+  lossPercent: z.number().min(0).max(100),
+  rttAvgMs: z.number().min(0).nullable(),
+  rttMinMs: z.number().min(0).nullable(),
+  rttMaxMs: z.number().min(0).nullable(),
+  jitterMs: z.number().min(0).nullable(),
+});
+
 export const batchSchema = z.object({
   agentId: z.string().min(1).max(80),
   mode: z.enum(['live', 'replay', 'simulation']),
@@ -63,6 +90,8 @@ export const batchSchema = z.object({
   flows: z.array(flowSchema).max(5000),
   hostWindows: z.array(hostWindowSchema).max(5000),
   interfaceMetrics: z.array(metricSchema).max(5000),
+  devices: z.array(deviceSchema).max(5000).default([]),
+  probes: z.array(probeSchema).max(1000).default([]),
   agentStats: z.record(z.string(), z.any()).optional(),
 });
 
@@ -111,14 +140,34 @@ async function insertNewMetrics(agentId, metrics) {
   return { inserted: fresh.length, duplicates: metrics.length - fresh.length };
 }
 
+async function insertNewProbes(agentId, probes) {
+  if (!probes.length) return { inserted: 0, duplicates: 0 };
+  const existing = await ProbeSample.find(
+    { 'meta.agentId': agentId, ts: { $in: [...new Set(probes.map((p) => new Date(p.ts)))] } },
+    { ts: 1, 'meta.target': 1 },
+  ).lean();
+  const seen = new Set(existing.map((e) => `${e.meta.target}|${e.ts.toISOString()}`));
+  const fresh = probes.filter((p) => !seen.has(`${p.target}|${new Date(p.ts).toISOString()}`));
+  if (fresh.length) {
+    await ProbeSample.insertMany(
+      fresh.map(({ ts, target, targetKind, ...m }) => ({ ts, meta: { agentId, target, targetKind }, ...m })),
+    );
+  }
+  return { inserted: fresh.length, duplicates: probes.length - fresh.length };
+}
+
 export async function ingestBatch(batch) {
   const { agentId, mode } = batch;
 
-  const [flows, windows, metrics] = await Promise.all([
+  const [flows, windows, metrics, probes] = await Promise.all([
     insertIgnoringDuplicates(NetworkEvent, batch.flows.map((f) => ({ ...f, agentId }))),
     insertIgnoringDuplicates(HostWindow, batch.hostWindows.map((w) => ({ ...w, agentId }))),
     insertNewMetrics(agentId, batch.interfaceMetrics),
+    insertNewProbes(agentId, batch.probes),
   ]);
+  // Devices: sequential, because both update the same Device documents.
+  const devices = await upsertAgentDevices(agentId, batch.devices);
+  await upsertTrafficHosts(agentId, batch.hostWindows);
 
   agents.set(agentId, { agentId, mode, lastSeenAt: new Date().toISOString(), stats: batch.agentStats ?? {} });
 
@@ -134,8 +183,9 @@ export async function ingestBatch(batch) {
   }
   if (batch.interfaceMetrics.length) emit('monitoring:metrics', { agentId, metrics: batch.interfaceMetrics });
   if (batch.hostWindows.length) emit('monitoring:host-windows', { agentId, count: batch.hostWindows.length });
+  if (batch.probes.length) emit('monitoring:probes', { agentId, probes: batch.probes });
 
-  const result = { flows, hostWindows: windows, metrics };
+  const result = { flows, hostWindows: windows, metrics, probes, devices };
   logger.debug({ agentId, ...result }, 'batch ingested');
   return result;
 }
