@@ -141,10 +141,31 @@ API: `GET /api/devices?q=&status=` · `GET/PATCH /api/devices/:id` · `POST /api
 `POST /api/diagnostics {test,target,options}` (202; result via Socket.IO `diagnostic:finished`) ·
 `GET /api/diagnostics` · `GET /api/diagnostics/:id` · `GET /api/diagnostics/probes?minutes=60`
 
+## Live Monitoring & Network Map (Milestone 4)
+
+**Live Monitoring** (`/live`): one filter row (time range, data source) scopes the whole page.
+- Stat tiles: throughput now, flows, failed connections, internet latency.
+- Charts (Recharts): interface throughput (received/sent), flows per interval (failed connections
+  stacked on top, so a port scan shows up as a spike), latency of the gateway and 1.1.1.1 probes,
+  protocol mix, top destination ports, top talkers, plus a live feed of the newest flows.
+- Every chart has a **Table** toggle with the same numbers. Series are bucketed server-side to ~60 points.
+- Colours come from a palette checked for colour-blind separation on the card background; lines are
+  drawn straight between measurements (no smoothing that would invent values); gaps mean "no data".
+
+**Network Map** (`/map`): hand-built SVG. The Internet sits at the top; each data source gets a hub
+(your real gateway for live data; a labelled *virtual hub* for simulated/replayed hosts, since they have
+no real gateway). Devices sit on rings around their hub. Line width shows bytes in the window; aqua
+curves are traffic between local devices; a yellow ring marks ≥ 20 failed outgoing connections
+(a fact, not a verdict: threat scoring is Milestone 5). Hover or keyboard-focus a device for details,
+click to open it. The device count is capped (24–200, default 48; quietest devices are hidden first),
+and there is a table view.
+
+API: `GET /api/monitoring/timeline?minutes=&source=` · `/throughput?minutes=` · `/map?minutes=&source=&limit=`
+
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 29 tests: auth/RBAC/audit, ingestion/monitoring, devices/diagnostics (separate test DBs, fake agent)
+cd backend; npm test                                   # 34 tests: auth/RBAC/audit, ingestion/monitoring, devices/diagnostics, timeline/throughput/map
 cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 58 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization
 ```
 
@@ -166,7 +187,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M1 | Foundation: services, MongoDB, auth + RBAC + audit, health, dashboard shell | ✅ |
 | M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ✅ |
 | M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ✅ |
-| M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | |
+| M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | ✅ |
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | |
 | M7 | Incident correlation | |

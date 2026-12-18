@@ -91,7 +91,7 @@ function SweepModal({ opened, onClose, allowed, onDone }) {
   );
 }
 
-function DeviceDetail({ id, onClose, canEdit, onChanged }) {
+export function DeviceDetail({ id, onClose, canEdit, onChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [label, setLabel] = useState('');

@@ -6,6 +6,7 @@ import { optionalAuth, requireAgentKey, requireAuth, requireRole } from '../midd
 import { batchSchema } from '../services/ingestion.js';
 import * as monitoring from '../controllers/monitoringController.js';
 import * as devices from '../controllers/devicesController.js';
+import * as live from '../controllers/liveController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -63,6 +64,9 @@ api.get('/monitoring/summary', requireAuth, validate({ query: monitoring.windowQ
 api.get('/monitoring/flows', requireAuth, validate({ query: monitoring.flowsQuery }), monitoring.flows);
 api.get('/monitoring/flows/:flowId', requireAuth, validate({ params: flowIdParam }), monitoring.flowDetail);
 api.get('/monitoring/metrics', requireAuth, validate({ query: monitoring.windowQuery }), monitoring.metrics);
+api.get('/monitoring/timeline', requireAuth, validate({ query: live.rangeQuery }), live.timeline);
+api.get('/monitoring/throughput', requireAuth, validate({ query: live.rangeQuery }), live.throughput);
+api.get('/monitoring/map', requireAuth, validate({ query: live.mapQuery }), live.map);
 api.get('/monitoring/host-windows', requireAuth, validate({ query: monitoring.hostWindowQuery }), monitoring.hostWindows);
 
 // ── Devices ──

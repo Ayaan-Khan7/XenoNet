@@ -1,4 +1,5 @@
 // Chooses what to show based on auth status, then routes between pages.
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
@@ -7,9 +8,13 @@ import { LoginPage, SetupPage, OfflinePage } from './pages/AuthPages.jsx';
 import Overview from './pages/Overview.jsx';
 import Settings from './pages/Settings.jsx';
 import Devices from './pages/Devices.jsx';
+import NetworkMap from './pages/NetworkMap.jsx';
 import Diagnostics from './pages/Diagnostics.jsx';
 import ComingSoon from './pages/ComingSoon.jsx';
 import { NAV_ITEMS } from './navigation.js';
+
+// The chart library is large: load it only when the Live Monitoring page is opened.
+const LiveMonitoring = lazy(() => import('./pages/LiveMonitoring.jsx'));
 
 export default function App() {
   const { status, refresh } = useAuth();
@@ -24,6 +29,8 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Overview />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="live" element={<Suspense fallback={<Loader />}><LiveMonitoring /></Suspense>} />
+        <Route path="map" element={<NetworkMap />} />
         <Route path="devices" element={<Devices />} />
         <Route path="diagnostics" element={<Diagnostics />} />
         {NAV_ITEMS.filter((i) => i.milestone).map((i) => (

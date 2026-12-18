@@ -16,10 +16,8 @@ import {
 
 export const NAV_ITEMS = [
   { path: '/', label: 'Overview', icon: IconLayoutDashboardFilled },
-  { path: '/live', label: 'Live Monitoring', icon: IconActivityHeartbeat, milestone: 4,
-    summary: 'Real-time throughput, packet rates and the latest flows captured by the agent.' },
-  { path: '/map', label: 'Network Map', icon: IconTopologyStar3, milestone: 4,
-    summary: 'SVG map of discovered devices around your gateway, coloured by status and risk.' },
+  { path: '/live', label: 'Live Monitoring', icon: IconActivityHeartbeat },
+  { path: '/map', label: 'Network Map', icon: IconTopologyStar3 },
   { path: '/devices', label: 'Device Inventory', icon: IconDevicesPc },
   { path: '/threats', label: 'Threat Detection', icon: IconShieldFilled, milestone: 5,
     summary: 'Random Forest flow classifications and Isolation Forest host anomalies, with explanations.' },

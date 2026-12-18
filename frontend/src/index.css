@@ -68,3 +68,16 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Chart roles (validated with the dataviz palette checker on the card surface #2e2e2e) ── */
+:root {
+  --chart-surface: var(--color-dark-6);
+  --chart-grid: var(--color-dark-5);
+  --chart-axis: var(--color-dark-4);
+  --chart-ink: var(--color-dark-0);
+  --chart-ink-2: var(--color-dark-2);
+  --series-1: #338ced; /* blue   */
+  --series-2: #e76624; /* orange */
+  --series-3: #00a888; /* aqua   */
+  --series-4: #d28e05; /* yellow */
+}
