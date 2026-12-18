@@ -1,0 +1,7 @@
+XenoNet
+Copyright 2026 the XenoNet authors
+
+The user-interface design (layout, palette, typography and component styling)
+is inspired by Homarr (https://github.com/homarr-labs/homarr), licensed under
+the Apache License 2.0. XenoNet re-implements that visual language with
+Tailwind CSS; it does not include Homarr source code, logos or other assets.

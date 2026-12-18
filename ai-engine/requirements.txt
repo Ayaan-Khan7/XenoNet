@@ -1,0 +1,4 @@
+# Milestone 1 (service skeleton). ML packages are added in Milestone 5.
+fastapi>=0.115
+uvicorn>=0.32
+pydantic-settings>=2.6

@@ -1,0 +1,30 @@
+// Reads and validates environment variables ONCE at startup.
+// If something is missing or malformed the server refuses to start with a
+// clear message, instead of failing mysteriously later.
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  XENONET_BACKEND_PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  XENONET_MONGO_URI: z.string().startsWith('mongodb', 'must be a mongodb:// or mongodb+srv:// URI'),
+  XENONET_JWT_SECRET: z.string().min(32, 'must be at least 32 characters (run scripts/setup-env.ps1)'),
+  XENONET_JWT_EXPIRES_IN: z.string().default('8h'),
+  XENONET_FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
+  XENONET_AI_ENGINE_URL: z.string().url().default('http://127.0.0.1:8000'),
+  XENONET_AGENT_URL: z.string().url().default('http://127.0.0.1:8100'),
+  XENONET_INTERNAL_TOKEN: z.string().min(16),
+  XENONET_AGENT_INGEST_KEY: z.string().min(16),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('\n[config] Invalid or missing environment variables:');
+  for (const issue of parsed.error.issues) {
+    console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
+  }
+  console.error('\nCreate the .env file with:  powershell -File scripts/setup-env.ps1\n');
+  process.exit(1);
+}
+
+export const env = parsed.data;
+export const isProd = env.NODE_ENV === 'production';

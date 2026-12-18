@@ -1,0 +1,5 @@
+# Milestone 1 (control API skeleton). scapy, httpx and dnspython arrive in Milestones 2–3.
+fastapi>=0.115
+uvicorn>=0.32
+pydantic-settings>=2.6
+psutil>=6.1

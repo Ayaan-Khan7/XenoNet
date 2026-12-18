@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- XenoNet mark: a shield containing a small network graph -->
+  <path d="M32 4 8 13v17c0 15 10.3 26.6 24 30 13.7-3.4 24-15 24-30V13L32 4Z" fill="#e03131"/>
+  <path d="M32 4 8 13v17c0 15 10.3 26.6 24 30V4Z" fill="#fa5252"/>
+  <g stroke="#fff" stroke-width="2.6" stroke-linecap="round">
+    <line x1="32" y1="22" x2="21" y2="38"/>
+    <line x1="32" y1="22" x2="43" y2="38"/>
+    <line x1="21" y1="38" x2="43" y2="38"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="32" cy="22" r="5"/>
+    <circle cx="21" cy="38" r="4.2"/>
+    <circle cx="43" cy="38" r="4.2"/>
+  </g>
+</svg>

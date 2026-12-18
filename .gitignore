@@ -1,0 +1,32 @@
+# Secrets
+.env
+*.local
+
+# Node
+node_modules/
+dist/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# ML data and model binaries (large; regenerate with training scripts)
+ai-engine/data/raw/
+ai-engine/data/processed/
+ai-engine/models/*.joblib
+
+# Packet captures
+*.pcap
+*.pcapng
+
+# Agent offline buffer
+agent/buffer/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

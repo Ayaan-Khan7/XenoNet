@@ -1,0 +1,32 @@
+// Chooses what to show based on auth status, then routes between pages.
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './context/AuthContext.jsx';
+import { AppShell } from './components/layout/AppShell.jsx';
+import { Loader } from './components/ui/Feedback.jsx';
+import { LoginPage, SetupPage, OfflinePage } from './pages/AuthPages.jsx';
+import Overview from './pages/Overview.jsx';
+import Settings from './pages/Settings.jsx';
+import ComingSoon from './pages/ComingSoon.jsx';
+import { NAV_ITEMS } from './navigation.js';
+
+export default function App() {
+  const { status, refresh } = useAuth();
+
+  if (status === 'loading') return <Loader label="Starting XenoNet…" />;
+  if (status === 'offline') return <OfflinePage onRetry={refresh} />;
+  if (status === 'needs-setup') return <SetupPage />;
+  if (status === 'signed-out') return <LoginPage />;
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Overview />} />
+        <Route path="settings" element={<Settings />} />
+        {NAV_ITEMS.filter((i) => i.milestone).map((i) => (
+          <Route key={i.path} path={i.path.slice(1)} element={<ComingSoon />} />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
