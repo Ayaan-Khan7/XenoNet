@@ -7,10 +7,11 @@ models, correlates alerts into incidents, investigates them with an evidence-gro
 and executes administrator-approved, time-limited responses inside an isolated lab — then
 verifies whether the response worked.
 
-> **Status: Milestone 1 (foundation) complete.** Auth, roles, audit logging, service health
-> and the dashboard shell work. Monitoring, ML, incidents, AI investigation and automation
-> are built in later milestones (see [Roadmap](#roadmap)). Pages for unbuilt modules say so
-> explicitly — XenoNet never shows fake data.
+> **Status: Milestone 2 (network monitoring agent) complete.** Auth, roles, audit logging,
+> service health, live/replay/simulated traffic capture, flow features and the Overview's
+> network-activity section work. ML, incidents, AI investigation and automation are built in
+> later milestones (see [Roadmap](#roadmap)). Pages for unbuilt modules say so explicitly —
+> XenoNet never shows fake data, and simulated data is always labelled as such.
 
 ## Architecture
 
@@ -75,10 +76,40 @@ Run services individually instead:
 | Backend | `npm run dev` (auto-restarts on change) |
 | Frontend | `npm run dev` |
 
+## Monitoring agent: modes
+
+Set `XENONET_AGENT_MODE` in `.env`, then restart the agent.
+
+| Mode | What it does | Requirements |
+|---|---|---|
+| `simulation` | Synthetic traffic on `10.200.0.0/24` + RFC 5737 documentation addresses, with a periodic synthetic port-scan pattern. Labelled **simulation** everywhere. | none |
+| `live` | Real packets from your interface via Scapy + Npcap. Metadata only — payloads are never stored. | Npcap; admin rights only if Npcap was installed "admin-only" (the Overview tells you) |
+| `replay` | Reads `XENONET_PCAP_PATH` through the same pipeline; original timestamps are kept. | a `.pcap`/`.pcapng` file |
+
+**What a laptop can see:** on switched or Wi-Fi networks you capture *your own* traffic plus
+broadcast/multicast, not other devices' unicast traffic. The VirtualBox lab (Milestone 6) puts
+attacker and target traffic on a network you can fully observe.
+
+### How monitoring works
+
+1. Every packet becomes a small `PacketInfo` (addresses, ports, sizes, TCP flags, timing).
+2. The **flow table** groups packets into bidirectional flows (5-tuple). Flows end on FIN/RST
+   (after a 2 s grace period), 30 s idle, or 120 s active (same cut as CIC-IDS2017).
+3. Each finished flow gets the **43 features** listed in `shared/feature_spec.json`.
+4. Each internal host gets a **60 s behaviour window** (flows, unique ports/IPs, failed connections…).
+5. Batches go to `POST /api/ingest/batch` every 3 s with the agent key. If the backend is down
+   they are written to `agent/buffer/` and delivered later; retries never create duplicates.
+
+### Monitoring API (signed-in users)
+
+`GET /api/monitoring/summary?minutes=15` · `/flows?ip=&port=&protocol=&tcpState=&source=` ·
+`/flows/:flowId` (with features) · `/metrics?minutes=` · `/host-windows?hostIp=` · `/agents`
+
 ## Testing
 
 ```powershell
-cd backend; npm test     # auth, RBAC, validation, audit-log integration tests (uses a separate xenonet_test DB)
+cd backend; npm test                                   # 18 tests: auth/RBAC/audit + ingestion/monitoring (separate test DBs)
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 16 tests: flow table, hand-checked features, simulator, pcap replay, outage buffering
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -97,8 +128,8 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | # | Milestone | Status |
 |---|---|---|
 | M1 | Foundation: services, MongoDB, auth + RBAC + audit, health, dashboard shell | ✅ |
-| M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ⏳ |
-| M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | |
+| M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ✅ |
+| M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ⏳ |
 | M4 | Dashboard: Live Monitoring, Network Map (SVG), Devices, Diagnostics | |
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | |

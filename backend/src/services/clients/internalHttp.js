@@ -27,7 +27,9 @@ export async function internalRequest(baseUrl, path, { method = 'GET', body, tim
 export async function probe(name, baseUrl) {
   try {
     const { data, latencyMs } = await internalRequest(baseUrl, '/health');
-    return { name, status: 'up', latencyMs, info: data };
+    // A service can be running but unable to do its job (e.g. capture failed).
+    const status = data?.status === 'degraded' ? 'degraded' : 'up';
+    return { name, status, latencyMs, info: data };
   } catch (err) {
     const reason = err.name === 'TimeoutError' ? 'timeout' : err.cause?.code || err.message;
     return { name, status: 'down', error: reason };

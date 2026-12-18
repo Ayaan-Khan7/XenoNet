@@ -16,7 +16,9 @@ export function createApp() {
 
   app.use(helmet()); // sensible security headers
   app.use(cors({ origin: env.XENONET_FRONTEND_ORIGIN, credentials: true }));
-  app.use(express.json({ limit: '2mb' })); // agent batches are small JSON
+  // Agent batches (up to 1000 flows with feature vectors) are larger than normal requests.
+  app.use('/api/ingest', express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
   app.use('/api', api);

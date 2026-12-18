@@ -2,6 +2,7 @@
 //
 // After login the browser holds a JWT in an httpOnly cookie. JavaScript in the
 // page cannot read httpOnly cookies, which protects the token from XSS theft.
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env, isProd } from '../config/env.js';
 import { User, ROLES } from '../models/User.js';
@@ -63,8 +64,12 @@ export const requireRole = (minimum) => (req, _res, next) => {
 };
 
 // Machine-to-machine auth for the monitoring agent (used from Milestone 2).
+// timingSafeEqual takes the same time whether the key is almost right or totally
+// wrong, so an attacker can't guess it character by character from response times.
 export function requireAgentKey(req, _res, next) {
-  if (req.get('x-xenonet-agent-key') !== env.XENONET_AGENT_INGEST_KEY) {
+  const given = Buffer.from(req.get('x-xenonet-agent-key') ?? '');
+  const expected = Buffer.from(env.XENONET_AGENT_INGEST_KEY);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
     return next(new HttpError(401, 'Invalid agent key'));
   }
   next();

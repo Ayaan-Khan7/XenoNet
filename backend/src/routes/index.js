@@ -1,7 +1,10 @@
 // All REST routes in one place, so the API surface is easy to review.
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
+import { z } from 'zod';
+import { optionalAuth, requireAgentKey, requireAuth, requireRole } from '../middleware/auth.js';
+import { batchSchema } from '../services/ingestion.js';
+import * as monitoring from '../controllers/monitoringController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
 import * as auth from '../controllers/authController.js';
@@ -47,6 +50,18 @@ api.patch(
   validate({ params: users.idParamSchema, body: users.updateUserSchema }),
   users.updateUser,
 );
+
+// ── Ingestion (agent → backend, authenticated by agent key, not a user session) ──
+api.post('/ingest/batch', requireAgentKey, validate({ body: batchSchema }), monitoring.ingest);
+
+// ── Monitoring (any signed-in user) ──
+const flowIdParam = z.object({ flowId: z.string().uuid() });
+api.get('/monitoring/agents', requireAuth, monitoring.agents);
+api.get('/monitoring/summary', requireAuth, validate({ query: monitoring.windowQuery }), monitoring.summary);
+api.get('/monitoring/flows', requireAuth, validate({ query: monitoring.flowsQuery }), monitoring.flows);
+api.get('/monitoring/flows/:flowId', requireAuth, validate({ params: flowIdParam }), monitoring.flowDetail);
+api.get('/monitoring/metrics', requireAuth, validate({ query: monitoring.windowQuery }), monitoring.metrics);
+api.get('/monitoring/host-windows', requireAuth, validate({ query: monitoring.hostWindowQuery }), monitoring.hostWindows);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

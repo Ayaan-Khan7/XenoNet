@@ -1,11 +1,13 @@
-// Overview. In Milestone 1 it shows only REAL data that exists so far: the
-// health of every service and the agent's capabilities. Traffic, threat and
-// incident metrics are added as those modules are built (no fake numbers).
+// Overview. Shows only REAL data that exists so far: service health, network
+// activity reported by the agent (labelled live / replay / simulation) and the
+// agent's capabilities. Threat and incident metrics are added as those modules
+// are built (no fake numbers).
 import { useOutletContext } from 'react-router-dom';
 import {
-  IconServer2, IconDatabase, IconBrain, IconRadar2, IconArrowRight, IconShieldCheck, IconShieldX,
+  IconServer2, IconDatabase, IconBrain, IconRadar2, IconShieldCheck, IconShieldX,
 } from '@tabler/icons-react';
 import { HeroBanner } from '../components/overview/HeroBanner.jsx';
+import { NetworkActivity } from '../components/overview/NetworkActivity.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
 import { Badge, StatusDot } from '../components/ui/Badge.jsx';
 import { Alert, Loader } from '../components/ui/Feedback.jsx';
@@ -32,7 +34,7 @@ function ServiceCard({ def, svc }) {
       <div className="flex flex-col items-end gap-1">
         <span className="flex items-center gap-1.5 text-xs font-semibold">
           <StatusDot status={status} pulse />
-          <span className={status === 'up' ? 'text-ok' : status === 'down' ? 'text-brand-4' : 'text-dark-2'}>
+          <span className={{ up: 'text-ok', down: 'text-brand-4', degraded: 'text-warn' }[status] ?? 'text-dark-2'}>
             {status.toUpperCase()}
           </span>
         </span>
@@ -56,6 +58,31 @@ function Check({ ok, label, hint }) {
   );
 }
 
+function PipelineStats({ p }) {
+  const items = [
+    ['Packets processed', p.packetsSeen],
+    ['Open flows', p.activeFlows],
+    ['Flows exported', p.flowsExported],
+    ['Flows delivered', p.flowsSent],
+    ['Buffered batches', p.bufferedBatches],
+  ];
+  return (
+    <div className="mt-5 border-t border-dark-4 pt-4">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-dark-2">Pipeline</p>
+      {p.source?.error && <div className="mb-3"><Alert type="error" title="Capture problem">{p.source.error}</Alert></div>}
+      {p.lastError && <div className="mb-3"><Alert type="warning" title="Delivery problem">{p.lastError}</Alert></div>}
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {items.map(([label, value]) => (
+          <div key={label} className="rounded-md bg-dark-7 px-3 py-2">
+            <dt className="text-xs text-dark-2">{label}</dt>
+            <dd className="font-mono text-sm text-white">{(value ?? 0).toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function AgentCard({ agent }) {
   const info = agent?.info;
   return (
@@ -73,8 +100,12 @@ function AgentCard({ agent }) {
         <div className="grid gap-6 md:grid-cols-2">
           <ul className="space-y-3">
             <Check ok={info.npcap_installed} label="Npcap packet driver installed" hint="Install Npcap with WinPcap API-compatible mode." />
-            <Check ok={info.is_admin} label="Running with administrator rights" hint="Needed for live capture. Simulation mode works without it." />
-            <Check ok={info.live_capture_ready} label="Ready for live capture" hint="Requires both of the above." />
+            <Check
+              ok={info.is_admin || !info.npcap_admin_only}
+              label={info.npcap_admin_only ? 'Running with administrator rights' : 'Npcap allows capture without admin rights'}
+              hint="This Npcap install is restricted to administrators: start the agent elevated."
+            />
+            <Check ok={info.live_capture_ready} label="Ready for live capture" hint={info.live_capture_blocker} />
           </ul>
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-dark-2">Active interfaces</p>
@@ -92,6 +123,7 @@ function AgentCard({ agent }) {
           </div>
         </div>
       )}
+      {info?.pipeline && <PipelineStats p={info.pipeline} />}
     </Card>
   );
 }
@@ -121,13 +153,8 @@ export default function Overview() {
               <ServiceCard key={def.name} def={def} svc={service(def.name)} />
             ))}
           </div>
+          <NetworkActivity />
           <AgentCard agent={service('agent')} />
-          <Card className="flex items-center justify-between gap-4 text-sm text-dark-1">
-            <span>
-              Network metrics (traffic, devices, latency, packet loss) appear here once the agent starts streaming in Milestone 2.
-            </span>
-            <IconArrowRight size={16} className="shrink-0 text-dark-3" />
-          </Card>
         </>
       )}
     </div>
