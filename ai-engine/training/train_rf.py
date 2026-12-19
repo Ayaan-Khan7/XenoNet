@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import platform
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,6 +69,9 @@ def main(argv=None) -> dict:
     ap.add_argument("--out", type=Path, default=MODEL_PATH)
     ap.add_argument("--report-dir", type=Path, default=REPORT_DIR)
     args = ap.parse_args(argv)
+    # Windows consoles default to cp1252, which can't print the report's dashes and ellipses.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     t0 = time.time()
     print(f"Loading CIC-IDS2017 from {args.raw} …")

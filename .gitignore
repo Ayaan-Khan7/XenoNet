@@ -30,3 +30,6 @@ agent/buffer/
 Thumbs.db
 .vscode/
 .idea/
+
+# Lab captures (Milestone 6): header-only pcaps, manifests, flow files
+lab/captures/

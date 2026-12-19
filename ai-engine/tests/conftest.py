@@ -19,6 +19,7 @@ TOKEN = {"x-xenonet-internal-token": "test-internal-token-123456"}
 def isolated_models_dir(tmp_path, monkeypatch):
     """Every test gets its own empty models/ folder."""
     monkeypatch.setattr(settings, "models_dir", tmp_path / "models")
+    monkeypatch.setattr(settings, "reports_dir", tmp_path / "reports")
     return tmp_path / "models"
 
 

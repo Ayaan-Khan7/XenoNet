@@ -33,6 +33,17 @@ class PacketInfo:
     window: int = 0    # TCP receive window, 0 for non-TCP
 
 
+def load_scapy_layers() -> None:
+    """Register Scapy's Ethernet/IP dissectors.
+
+    Scapy loads layers lazily: if nothing has imported scapy.layers.l2 yet, a pcap
+    with Ethernet frames (link type 1) is read as raw bytes and yields no packets.
+    Every pcap reader and sniffer calls this first instead of relying on luck.
+    """
+    import scapy.layers.inet  # noqa: F401
+    import scapy.layers.l2  # noqa: F401
+
+
 def from_scapy(pkt) -> PacketInfo | None:
     """Convert a Scapy packet into PacketInfo. Returns None for non-IPv4 packets."""
     # Imported here so the rest of the agent (and its tests) work without Scapy loaded.

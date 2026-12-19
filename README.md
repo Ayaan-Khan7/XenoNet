@@ -206,12 +206,27 @@ A detection is a model output for a person to review, not a confirmed attack.
 API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
 `/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
 
+## VirtualBox lab and cross-domain evaluation (Milestone 6)
+
+How well does a model trained on CIC-IDS2017 do on traffic **XenoNet** measures? `docs/lab.md` walks
+through one Ubuntu VM on the VirtualBox host-only network:
+
+1. `python -m xenonet_agent.lab run 192.168.56.101` runs labelled scenarios against the VM: normal web
+   and SSH use, port scan, failed SSH logins, HTTP flood. It records a header-only pcap and a manifest
+   saying when each ran.
+2. `python -m xenonet_agent.lab flows <pcap>` turns the capture into flows with the agent's own code.
+3. `python -m training.evaluate_lab --flows ... --manifest ...` scores them and reports recall per attack
+   family, benign false positives and the comparison with the CIC scores. The Threat Detection page shows it.
+
+Targets are limited in code to `XENONET_LAB_CIDRS` on an attached network (never this PC, no
+hostnames), with caps on ports, attempts, rate and duration.
+
 ## Testing
 
 ```powershell
 cd backend; npm test                                   # 43 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections (fake AI engine)
-cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 11 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 59 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization
+cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 14 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 80 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -234,7 +249,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ✅ |
 | M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | ✅ |
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ (RF awaits the dataset) |
-| M6 | VirtualBox lab scenarios + cross-domain evaluation | |
+| M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
 | M7 | Incident correlation | |
 | M8 | AI investigation (mock provider first, grounded citations) | |
 | M9 | Automation: approvals, guarded expiring restrictions, verification | |

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     internal_token: str = Field(..., alias="XENONET_INTERNAL_TOKEN", min_length=16)
 
     models_dir: Path = SERVICE_DIR / "models"
+    reports_dir: Path = SERVICE_DIR / "reports"
     feature_spec_path: Path = ROOT_DIR / "shared" / "feature_spec.json"
 
 

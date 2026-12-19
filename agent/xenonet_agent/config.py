@@ -4,7 +4,7 @@ import socket
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import SecretStr, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AGENT_DIR = Path(__file__).resolve().parents[1]  # .../agent
@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     lab_cidrs: str = Field("192.168.56.0/24", alias="XENONET_LAB_CIDRS")
     # Networks you own/are authorized to ARP-sweep. Default: only the VirtualBox lab.
     sweep_cidrs: str = Field("192.168.56.0/24", alias="XENONET_SWEEP_CIDRS")
+
+    # ── VirtualBox lab (Milestone 6): the lab VM's test account, used only by
+    #    `python -m xenonet_agent.lab` for the legitimate-SSH and failed-login scenarios ──
+    lab_ssh_user: str = Field("labuser", alias="XENONET_LAB_SSH_USER")
+    lab_ssh_password: SecretStr = Field(SecretStr(""), alias="XENONET_LAB_SSH_PASSWORD")
 
     # ── discovery & probes (Milestone 3) ──
     discovery_enabled: bool = Field(True, alias="XENONET_DISCOVERY_ENABLED")  # passive ARP-table reading

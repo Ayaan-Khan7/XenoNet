@@ -3,3 +3,4 @@
 *.png binary
 *.joblib binary
 *.pcap binary
+*.sh text eol=lf

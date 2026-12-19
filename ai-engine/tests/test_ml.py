@@ -145,3 +145,83 @@ def test_input_limits():
     r = client.post("/models/host-baseline/train", headers=TOKEN,
                     json={"windows": [], "source": "rm -rf", "periodStart": "a", "periodEnd": "b"})
     assert r.status_code == 422
+
+
+# ── Milestone 6: cross-domain lab evaluation ──
+
+def _lab_case(t0=1_700_000_000.0):
+    from datetime import datetime, timezone
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace("+00:00", "Z")  # noqa: E731
+    att, tgt = "192.168.56.1", "192.168.56.101"
+    manifest = {"kind": "xenonet-lab-manifest", "runId": "lab-test", "attacker": att, "target": tgt, "phases": [
+        {"scenario": "normal_web", "label": "BENIGN", "start": iso(t0), "end": iso(t0 + 10), "error": None},
+        {"scenario": "portscan", "label": "PortScan", "start": iso(t0 + 20), "end": iso(t0 + 30), "error": None},
+    ]}
+    scan = {"flow_duration": 50, "total_fwd_packets": 1, "total_bwd_packets": 1, "total_fwd_bytes": 0,
+            "syn_flag_count": 1, "rst_flag_count": 1}
+    web = {"flow_duration": 2e6, "total_fwd_packets": 20, "total_bwd_packets": 30, "total_fwd_bytes": 2e4,
+           "syn_flag_count": 0, "rst_flag_count": 0}
+    flows, n = [], 0
+
+    def add(t, src, dst, port, feats):
+        nonlocal n
+        n += 1
+        flows.append({"flowId": f"f{n}", "startTs": iso(t), "srcIp": src, "dstIp": dst, "dstPort": port,
+                      "protocol": "TCP", "features": feats})
+
+    for i in range(30):
+        add(t0 + i * 0.3, att, tgt, 80, web)                    # normal phase -> BENIGN
+        add(t0 + 20 + i * 0.3, att, tgt, i + 1, scan)           # scan phase, attacker<->target -> PortScan
+    for i in range(5):
+        add(t0 + 21 + i, att, "192.168.56.50", 443, web)         # other host during the scan -> BENIGN
+    for i in range(3):
+        add(t0 + 15 + i, att, tgt, 80, web)                     # quiet gap -> left out
+    return manifest, flows
+
+
+def test_lab_labels_follow_the_manifest():
+    from training.evaluate_lab import label_flows
+
+    manifest, flows = _lab_case()
+    labelled, skipped = label_flows(flows, manifest)
+    counts = {}
+    for _, lbl in labelled:
+        counts[lbl] = counts.get(lbl, 0) + 1
+    assert counts == {"BENIGN": 35, "PortScan": 30}
+    assert skipped == {"startedBetweenPhases": 3}
+
+
+def test_lab_evaluation_report_and_status(trained_rf):
+    import json
+    from training import evaluate_lab
+
+    manifest, flows = _lab_case()
+    r = evaluate_lab.evaluate(flows, manifest, threshold=0.7)
+    assert r["flows"] == {"scored": 65, "startedBetweenPhases": 3}
+    assert r["perLabel"]["PortScan"]["recall"] == 1.0
+    assert r["perLabel"]["BENIGN"]["falsePositiveRate"] == 0.0
+    assert r["cicComparison"]["PortScan"]["cicRecall"] is not None
+    md = evaluate_lab.write_reports(r)
+    assert "Macro attack recall" in md.read_text(encoding="utf-8") and "Caveats" in md.read_text(encoding="utf-8")
+
+    status = client.get("/models", headers=TOKEN).json()
+    lab = status["flowClassifier"]["labEvaluation"]
+    assert lab["runId"] == "lab-test" and lab["matchesCurrentModel"] is True
+    assert lab["summary"]["benignFalsePositiveRate"] == 0.0
+
+    # the threshold matters: at 1.01 nothing can be flagged
+    assert evaluate_lab.evaluate(flows, manifest, threshold=1.01)["perLabel"]["PortScan"]["recall"] == 0.0
+    # a stale report (older model) is marked as such
+    latest = evaluate_lab.settings.reports_dir / "lab_eval_latest.json"
+    data = json.loads(latest.read_text())
+    data["model"]["trainedAt"] = "2000-01-01T00:00:00+00:00"
+    latest.write_text(json.dumps(data))
+    assert client.get("/models", headers=TOKEN).json()["flowClassifier"]["labEvaluation"]["matchesCurrentModel"] is False
+
+
+def test_lab_evaluation_without_model_or_matching_flows(trained_rf):
+    from training import evaluate_lab
+
+    manifest, flows = _lab_case()
+    with pytest.raises(ValueError, match="right capture/manifest"):
+        evaluate_lab.evaluate([{**f, "startTs": "2001-01-01T00:00:00Z"} for f in flows], manifest)

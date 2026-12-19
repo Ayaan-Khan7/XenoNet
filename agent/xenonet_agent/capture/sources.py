@@ -142,6 +142,10 @@ class PcapReplay(PacketSource):
     def _run(self, on_packet: PacketCallback) -> None:
         from scapy.utils import PcapReader
 
+        from xenonet_agent.capture.packet import load_scapy_layers
+
+        load_scapy_layers()
+
         self.started_at = time.time()
         first_pkt_ts = None
         try:

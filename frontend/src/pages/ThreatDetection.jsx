@@ -77,7 +77,7 @@ function ModelStatus({ status, onTrained }) {
               {rf.features.length} features{rf.excludedFeatures.length > 0 && ` (excluded: ${rf.excludedFeatures.map(nice).join(', ')})`}.
               {' '}Stored when confidence ≥ {Math.round(a.minConfidence * 100)}%.
             </p>
-            <div className="mt-3"><Alert type="warning">{rf.caveat}</Alert></div>
+            <LabResult lab={rf.labEvaluation} />
             <button type="button" className="mt-3 text-sm text-brand-4 hover:underline cursor-pointer" onClick={() => setShowMetrics(true)}>
               Per-class results and confusion matrix →
             </button>
@@ -131,6 +131,45 @@ function ModelStatus({ status, onTrained }) {
   );
 }
 
+const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(1)}%`);
+
+// Milestone 6: how the CIC-trained model did on traffic XenoNet recorded in the lab.
+function LabResult({ lab }) {
+  if (!lab) {
+    return (
+      <div className="mt-3">
+        <Alert type="warning" title="Not yet tested on your traffic">
+          These scores are on CIC-IDS2017's own lab data. Run the VirtualBox lab evaluation (docs/lab.md) to see how
+          the model does on traffic XenoNet measures.
+        </Alert>
+      </div>
+    );
+  }
+  if (lab.error) return <div className="mt-3"><Alert type="error">{lab.error}</Alert></div>;
+  const s = lab.summary;
+  return (
+    <div className="mt-3 rounded-md border border-dark-4 p-3 text-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold">Lab test on your traffic</span>
+        <span className="text-xs text-dark-2">{lab.runId} · {timeAgo(lab.evaluatedAt)}</span>
+      </div>
+      {!lab.matchesCurrentModel && (
+        <div className="mb-2"><Alert type="warning">This test was run on an older model. Re-run the lab evaluation for the current one.</Alert></div>
+      )}
+      <dl className="grid grid-cols-3 gap-x-4">
+        {[['Attack recall', pct(s.macroAttackRecall)], ['Benign wrongly flagged', pct(s.benignFalsePositiveRate)],
+          ['Alerts correct', pct(s.precisionOfAlerts)]].map(([k, v]) => (
+          <div key={k}><dt className="text-xs text-dark-2">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-dark-2">
+        {formatNumber(lab.flows.scored)} flows, confidence ≥ {lab.threshold}. A small lab sample with one attacker; see
+        the per-class results for details.
+      </p>
+    </div>
+  );
+}
+
 function MetricsModal({ rf, opened, onClose }) {
   if (!rf?.available) return null;
   const { labels, matrix } = rf.metrics.confusionMatrix;
@@ -168,6 +207,32 @@ function MetricsModal({ rf, opened, onClose }) {
           </tbody>
         </table>
       </div>
+      {rf.labEvaluation && !rf.labEvaluation.error && (
+        <>
+          <h4 className="mb-1 mt-5 text-sm font-semibold">CIC-IDS2017 test vs. your lab traffic</h4>
+          <p className="mb-2 text-xs text-dark-2">
+            Same model, two kinds of traffic. Lab run {rf.labEvaluation.runId}
+            {!rf.labEvaluation.matchesCurrentModel && ' (run on an older model)'}.
+          </p>
+          <table className="w-full text-sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <thead className="text-left text-xs text-dark-2">
+              <tr><th className="py-1">Class</th><th>CIC recall</th><th>Lab result</th><th>Lab flows</th><th>Predicted as (lab)</th></tr>
+            </thead>
+            <tbody>
+              {Object.entries(rf.labEvaluation.perLabel).map(([c, v]) => (
+                <tr key={c} className="border-t border-dark-5">
+                  <td className="py-1">{c}</td>
+                  <td>{c === 'BENIGN' ? '—' : pct(rf.labEvaluation.cicComparison[c]?.cicRecall)}</td>
+                  <td className="font-semibold">{c === 'BENIGN' ? `${pct(v.falsePositiveRate)} wrongly flagged` : `${pct(v.recall)} recall`}</td>
+                  <td>{formatNumber(v.flows)}</td>
+                  <td className="text-xs text-dark-1">{Object.entries(v.predicted).map(([k, n]) => `${k} ${formatNumber(n)}`).join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="mt-2 list-disc pl-5 text-xs text-dark-2">{rf.labEvaluation.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </>
+      )}
       <h4 className="mb-1 mt-5 text-sm font-semibold">Most important features</h4>
       <ol className="list-decimal pl-5 text-sm text-dark-1">
         {rf.featureImportances.slice(0, 8).map((f) => <li key={f.feature}>{nice(f.feature)}: {(f.importance * 100).toFixed(1)}%</li>)}

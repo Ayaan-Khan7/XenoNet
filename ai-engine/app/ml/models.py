@@ -7,6 +7,7 @@ files from untrusted sources into models/.
 """
 import logging
 import os
+import json
 import threading
 from datetime import datetime, timezone
 
@@ -53,7 +54,26 @@ class _Registry:
                 out[key] = {"available": True, **b["meta"]} if b else {"available": False}
             except Exception as exc:  # corrupt / incompatible file
                 out[key] = {"available": False, "error": f"could not load {fn}: {exc}"}
+        out["flowClassifier"]["labEvaluation"] = lab_evaluation_summary(out["flowClassifier"].get("trainedAt"))
         return out
+
+
+def lab_evaluation_summary(model_trained_at: str | None) -> dict | None:
+    """The latest Milestone 6 lab evaluation (reports/lab_eval_latest.json), if any."""
+    path = settings.reports_dir / "lab_eval_latest.json"
+    if not path.exists():
+        return None
+    try:
+        r = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"error": f"could not read {path.name}: {exc}"}
+    return {
+        "runId": r["runId"], "evaluatedAt": r["evaluatedAt"], "threshold": r["threshold"],
+        "modelTrainedAt": r["model"]["trainedAt"],
+        "matchesCurrentModel": r["model"]["trainedAt"] == model_trained_at,  # stale after retraining
+        "flows": r["flows"], "summary": r["summary"], "perLabel": r["perLabel"],
+        "cicComparison": r["cicComparison"], "notes": r["notes"],
+    }
 
 
 registry = _Registry()
