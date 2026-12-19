@@ -206,6 +206,33 @@ A detection is a model output for a person to review, not a confirmed attack.
 API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
 `/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
 
+## Incidents (Milestone 7)
+
+Detections are grouped into **incidents**, one per acting host and attack, so one port scan becomes one
+incident with hundreds of detections, not hundreds of alerts. The rules (`backend/src/services/incidents.js`):
+
+1. **Actor:** the flow's source IP, or the host of a host anomaly. A detection joins an active incident about
+   that host (same data source) last active within `XENONET_INCIDENT_WINDOW_MINUTES` (default 60).
+2. **Target:** a host anomaly on a host that is a *target* of such an incident joins it (the scanned machine
+   suddenly receiving 200 connections). Host anomalies carry only counts, so for a flagged host that sent more
+   flows than it received, the hosts it contacted are looked up in the stored flows and become targets.
+3. Otherwise a new incident opens, linked to the host's previous incident if there is one.
+
+Simulation, replay and live data never mix. **Severity** starts at the highest detection severity. It goes up one
+level for ≥ 100 detections, ≥ 10 targets, or both models flagging the host, and one more for *progression*: a port scan
+followed by another attack type. It never goes above critical. Every reason is listed on the incident, and analysts can
+override it with a recorded reason.
+
+**Workflow** (analyst/admin; viewers read only): open → investigating → contained → resolved, or false positive.
+Resolving or marking a false positive needs a decision note. A false positive can suppress the same host's activity for
+up to 7 days, absorbing it quietly. Incidents can be assigned, annotated and merged. Every change is in the incident's
+timeline and the audit log, and is pushed live. Incidents are kept permanently; their counters outlive the
+30-day detections.
+
+API: `GET /api/incidents?status=active|all|…&severity=&source=&ip=&assigned=me|none` · `/incidents/summary` ·
+`/incidents/:id` · `PATCH /incidents/:id {status, note, suppressHours, assignedTo, severity, severityReason}` ·
+`POST /incidents/:id/notes` · `POST /incidents/:id/merge {from}`
+
 ## VirtualBox lab and cross-domain evaluation (Milestone 6)
 
 How well does a model trained on CIC-IDS2017 do on traffic **XenoNet** measures? `docs/lab.md` walks
@@ -224,7 +251,7 @@ hostnames), with caps on ports, attempts, rate and duration.
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 43 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections (fake AI engine)
+cd backend; npm test                                   # 52 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents (fake AI engine)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 14 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation
 cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 80 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture
 ```
@@ -250,7 +277,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | ✅ |
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ (RF awaits the dataset) |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
-| M7 | Incident correlation | |
+| M7 | Incident correlation | ✅ |
 | M8 | AI investigation (mock provider first, grounded citations) | |
 | M9 | Automation: approvals, guarded expiring restrictions, verification | |
 | M10 | Reports, tests, documentation, demo | |

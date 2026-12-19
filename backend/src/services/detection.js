@@ -3,8 +3,10 @@
 // Ingestion never waits for (or fails because of) the AI engine: batches are
 // queued here and analysed one at a time. If the engine is down or has no model
 // yet, analysis is skipped and the reason is visible in the status.
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { Detection } from '../models/Detection.js';
+import { correlate } from './incidents.js';
 import { internalRequest } from './clients/internalHttp.js';
 import { emit } from '../sockets/index.js';
 import { logger } from '../utils/logger.js';
@@ -39,6 +41,7 @@ export const status = {
   analysedFlows: 0,
   analysedWindows: 0,
   detections: 0,
+  correlationErrors: 0,
   flowModel: { state: 'unknown', reason: null, at: null },
   hostModel: { state: 'unknown', reason: null, at: null },
 };
@@ -144,6 +147,7 @@ async function analyse({ agentId, flows, hostWindows }) {
   }
 
   if (!found.length) return;
+  for (const d of found) d._id = new mongoose.Types.ObjectId(); // known ids, for incident linking
   let inserted = found;
   try {
     await Detection.insertMany(found, { ordered: false });
@@ -160,5 +164,12 @@ async function analyse({ agentId, flows, hostWindows }) {
       latest: inserted.slice(-10).map(({ kind, label, severity, source, srcIp, dstIp, hostIp, observedAt, confidence, percentile }) =>
         ({ kind, label, severity, source, srcIp, dstIp, hostIp, observedAt, confidence, percentile })),
     });
+    // Group into incidents. A failure here must not lose the detections (already stored).
+    try {
+      await correlate(inserted);
+    } catch (err) {
+      status.correlationErrors += 1;
+      logger.error({ err: err.message }, 'incident correlation failed');
+    }
   }
 }

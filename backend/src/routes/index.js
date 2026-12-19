@@ -8,6 +8,7 @@ import * as monitoring from '../controllers/monitoringController.js';
 import * as devices from '../controllers/devicesController.js';
 import * as live from '../controllers/liveController.js';
 import * as detections from '../controllers/detectionsController.js';
+import * as incidents from '../controllers/incidentsController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -98,6 +99,15 @@ api.get('/detections/summary', requireAuth, validate({ query: detections.listQue
 api.get('/detections/:id', requireAuth, validate({ params: detections.idParam }), detections.detail);
 api.get('/ml/status', requireAuth, detections.mlStatus);
 api.post('/ml/baseline', requireAuth, requireRole('admin'), validate({ body: detections.baselineBody }), detections.trainBaseline);
+
+// ── Incidents (Milestone 7): everyone signed in can read; analysts/admins act ──
+api.get('/incidents', requireAuth, validate({ query: incidents.listQuery }), incidents.list);
+api.get('/incidents/summary', requireAuth, incidents.summary);
+api.get('/incidents/assignable-users', requireAuth, requireRole('analyst'), incidents.assignable);
+api.get('/incidents/:id', requireAuth, validate({ params: incidents.idParam }), incidents.detail);
+api.patch('/incidents/:id', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.updateBody }), incidents.update);
+api.post('/incidents/:id/notes', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.noteBody }), incidents.addNote);
+api.post('/incidents/:id/merge', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.mergeBody }), incidents.merge);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

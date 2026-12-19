@@ -1,14 +1,15 @@
 // Threat Detection: ML findings (Random Forest flow classifier + Isolation Forest
 // host baseline), the models' status and honest metrics, and per-detection evidence.
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  IconAlertTriangle, IconBrain, IconCircleCheck, IconInfoCircle, IconRefresh, IconShieldCheck,
+  IconBrain, IconCircleCheck, IconInfoCircle, IconRefresh, IconShieldCheck,
 } from '@tabler/icons-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocketEvent } from '../socket/SocketContext.jsx';
 import { Card, CardHeader, PageHeader } from '../components/ui/Card.jsx';
-import { Badge } from '../components/ui/Badge.jsx';
+import { Badge, SOURCE_COLOR, SeverityBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Alert, EmptyState, Loader } from '../components/ui/Feedback.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
@@ -16,10 +17,8 @@ import { Select } from '../components/ui/Form.jsx';
 import { Table } from '../components/ui/Table.jsx';
 import { formatBytes, formatDateTime, formatNumber, timeAgo } from '../utils/format.js';
 
-const SEVERITY_COLOR = { critical: 'red', high: 'orange', medium: 'yellow', low: 'gray' };
-const SOURCE_COLOR = { live: 'green', replay: 'blue', simulation: 'yellow' };
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
-const LABEL_HELP = {
+export const LABEL_HELP = {
   PortScan: 'Probing many ports to find running services',
   DoS: 'Denial of service: overwhelming a service from one source',
   DDoS: 'Distributed denial of service: flooding from many sources',
@@ -31,15 +30,6 @@ const LABEL_HELP = {
   Anomaly: 'Behaviour unusual for this host compared with the learned baseline',
 };
 const nice = (f) => f.replace(/_/g, ' ');
-
-function SeverityBadge({ s }) {
-  return (
-    <Badge color={SEVERITY_COLOR[s]}>
-      {(s === 'critical' || s === 'high') && <IconAlertTriangle size={11} />}
-      {s}
-    </Badge>
-  );
-}
 
 // ── model status ──
 function ModelStatus({ status, onTrained }) {
@@ -289,7 +279,7 @@ function BaselineModal({ opened, onClose, onDone }) {
 }
 
 // ── detection detail ──
-function DetectionDetail({ id, onClose }) {
+export function DetectionDetail({ id, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -430,6 +420,11 @@ export default function ThreatDetection() {
       ),
     },
     { key: 'src', header: 'Data', render: (d) => <Badge color={SOURCE_COLOR[d.source]}>{d.source}</Badge> },
+    {
+      key: 'inc', header: 'Incident', render: (d) => (d.incidentId
+        ? <Link to={`/incidents/${d.incidentId}`} className="text-xs text-brand-4 hover:underline">open incident</Link>
+        : <span className="text-xs text-dark-3">—</span>),
+    },
     { key: 'x', header: '', className: 'text-right', render: (d) => <Button size="xs" variant="subtle" onClick={() => setSelected(d._id)}>Details</Button> },
   ];
 

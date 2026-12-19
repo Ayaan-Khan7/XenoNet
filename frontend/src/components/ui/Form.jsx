@@ -32,6 +32,16 @@ export function TextInput({ label, description, error, required, className = '',
   );
 }
 
+export function TextArea({ label, description, error, required, className = '', rows = 3, ...props }) {
+  const id = useId();
+  return (
+    <Field id={id} label={label} description={description} error={error} required={required}>
+      <textarea id={id} rows={rows} required={required}
+        className={`${controlClass(error).replace('h-9', 'min-h-[72px]')} py-2 ${className}`} {...props} />
+    </Field>
+  );
+}
+
 export function PasswordInput({ label, description, error, required, ...props }) {
   const id = useId();
   const [visible, setVisible] = useState(false);

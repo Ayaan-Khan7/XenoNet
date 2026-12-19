@@ -22,6 +22,9 @@ const detectionSchema = new mongoose.Schema(
     reasons: [String], // host: isolation_forest and/or beyond_baseline_range
     beyondRange: [{ _id: false, feature: String, value: Number, baselineMax: Number }],
     explanation: [{ _id: false, feature: String, value: Number, typical: Number, deviation: Number }],
+    // incident correlation (Milestone 7)
+    incidentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Incident', index: true },
+    incidentRole: { type: String, enum: ['actor', 'target'] },
     // context
     source: { type: String, enum: ['live', 'replay', 'simulation'], required: true },
     agentId: String,

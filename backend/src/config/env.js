@@ -17,6 +17,8 @@ const schema = z.object({
   // Flow classifications below this confidence are not stored as detections.
   XENONET_DETECTION_MIN_CONFIDENCE: z.coerce.number().min(0.5).max(1).default(0.7),
   XENONET_DETECTION_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  // New detections join an active incident about the same host if it was last active within this window.
+  XENONET_INCIDENT_WINDOW_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(60),
 });
 
 const parsed = schema.safeParse(process.env);

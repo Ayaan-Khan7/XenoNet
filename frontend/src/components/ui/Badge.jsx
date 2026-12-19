@@ -1,3 +1,5 @@
+import { IconAlertTriangle } from '@tabler/icons-react';
+
 // Mantine "light" badges + a status dot. Colours are fixed per meaning so
 // green/red always mean the same thing everywhere in XenoNet.
 const COLORS = {
@@ -18,6 +20,18 @@ export function Badge({ color = 'gray', className = '', children }) {
     >
       {children}
     </span>
+  );
+}
+
+// Severity and data-source badges, shared by Threat Detection and Incidents.
+export const SEVERITY_COLOR = { critical: 'red', high: 'orange', medium: 'yellow', low: 'gray' };
+export const SOURCE_COLOR = { live: 'green', replay: 'blue', simulation: 'yellow' };
+export function SeverityBadge({ s }) {
+  return (
+    <Badge color={SEVERITY_COLOR[s]}>
+      {(s === 'critical' || s === 'high') && <IconAlertTriangle size={11} />}
+      {s}
+    </Badge>
   );
 }
 
