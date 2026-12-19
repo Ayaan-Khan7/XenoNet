@@ -9,6 +9,7 @@ const hostWindowSchema = new mongoose.Schema(
     source: { type: String, enum: ['live', 'replay', 'simulation'], required: true },
     windowStart: { type: Date, required: true },
     windowEnd: { type: Date, required: true },
+    partial: { type: Boolean, default: false }, // not observed for the full window: excluded from ML
     features: { type: Map, of: Number },
     ingestedAt: { type: Date, default: Date.now, expires: 30 * 24 * 60 * 60 },
   },

@@ -14,6 +14,9 @@ const schema = z.object({
   XENONET_AGENT_URL: z.string().url().default('http://127.0.0.1:8100'),
   XENONET_INTERNAL_TOKEN: z.string().min(16),
   XENONET_AGENT_INGEST_KEY: z.string().min(16),
+  // Flow classifications below this confidence are not stored as detections.
+  XENONET_DETECTION_MIN_CONFIDENCE: z.coerce.number().min(0.5).max(1).default(0.7),
+  XENONET_DETECTION_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -7,6 +7,7 @@ import { batchSchema } from '../services/ingestion.js';
 import * as monitoring from '../controllers/monitoringController.js';
 import * as devices from '../controllers/devicesController.js';
 import * as live from '../controllers/liveController.js';
+import * as detections from '../controllers/detectionsController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -90,6 +91,13 @@ api.post('/diagnostics', requireAuth, requireRole('analyst'), diagLimiter, valid
 api.get('/diagnostics', requireAuth, validate({ query: diagnostics.listQuery }), diagnostics.list);
 api.get('/diagnostics/probes', requireAuth, validate({ query: diagnostics.probesQuery }), diagnostics.probes);
 api.get('/diagnostics/:id', requireAuth, validate({ params: diagnostics.idParam }), diagnostics.detail);
+
+// ── Threat detection (ML) ──
+api.get('/detections', requireAuth, validate({ query: detections.listQuery }), detections.list);
+api.get('/detections/summary', requireAuth, validate({ query: detections.listQuery }), detections.summary);
+api.get('/detections/:id', requireAuth, validate({ params: detections.idParam }), detections.detail);
+api.get('/ml/status', requireAuth, detections.mlStatus);
+api.post('/ml/baseline', requireAuth, requireRole('admin'), validate({ body: detections.baselineBody }), detections.trainBaseline);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

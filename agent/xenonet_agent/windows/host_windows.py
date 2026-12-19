@@ -44,6 +44,7 @@ class HostWindowAggregator:
         self._window_start: float | None = None
         self._hosts: dict[str, _HostAcc] = {}
         self._source = "live"
+        self._observed_from: float | None = None  # when this aggregator saw its first flow
         self._lock = threading.Lock()
 
     def is_local(self, ip: str) -> bool:
@@ -60,6 +61,8 @@ class HostWindowAggregator:
         with self._lock:
             if self._window_start is None:
                 self._window_start = self._align(now)
+            if self._observed_from is None:
+                self._observed_from = now
             self._source = flow.source
             proto_field = {PROTO_TCP: "tcp_flows", PROTO_UDP: "udp_flows", PROTO_ICMP: "icmp_flows"}.get(flow.proto)
 
@@ -101,6 +104,10 @@ class HostWindowAggregator:
             end = self._window_start + self.window_seconds
             if not force and now < end:
                 return []
+            # A window is PARTIAL if we didn't watch all of it: the agent started after the
+            # window began, or is shutting down before it ended. Partial windows have
+            # artificially low counts, so the ML models skip them (they would look unusual).
+            partial = force or self._observed_from is None or self._observed_from > self._window_start
             records = []
             for ip, h in self._hosts.items():
                 packets = h.packets_out + h.packets_in
@@ -109,6 +116,7 @@ class HostWindowAggregator:
                     "source": self._source,
                     "windowStart": _iso(self._window_start),
                     "windowEnd": _iso(end),
+                    "partial": partial,
                     "features": {
                         "flows_out": h.flows_out,
                         "flows_in": h.flows_in,

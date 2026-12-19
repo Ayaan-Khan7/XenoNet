@@ -6,11 +6,12 @@ Run (from the ai-engine folder, with the virtual environment active):
 import uvicorn
 from fastapi import FastAPI
 
-from app.api import health
+from app.api import health, ml
 from app.core.config import settings
 
-app = FastAPI(title="XenoNet AI Engine", version="0.1.0")
+app = FastAPI(title="XenoNet AI Engine", version="0.5.0")
 app.include_router(health.router)
+app.include_router(ml.router)
 
 if __name__ == "__main__":
     # 127.0.0.1 = only reachable from this computer, never from the network.

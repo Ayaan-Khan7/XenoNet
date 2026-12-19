@@ -162,11 +162,56 @@ and there is a table view.
 
 API: `GET /api/monitoring/timeline?minutes=&source=` · `/throughput?minutes=` · `/map?minutes=&source=&limit=`
 
+## Threat detection (Milestone 5)
+
+Two models, with different jobs:
+
+| | Flow classifier | Host baseline |
+|---|---|---|
+| Algorithm | Random Forest (supervised) | Isolation Forest (unsupervised) |
+| Learns from | CIC-IDS2017 labelled flows | **your** network's normal 60-s host windows |
+| Finds | known attack families: DoS, DDoS, PortScan, BruteForce, WebAttack, Bot, Infiltration, Heartbleed | behaviour unusual for this network, e.g. a host suddenly contacting 200 ports |
+| Trained | from the command line (needs the dataset) | in the app (admin, *Threat Detection → Train baseline*) |
+
+**Train the flow classifier**
+1. Download `MachineLearningCSV.zip` from the CIC-IDS2017 page (https://www.unb.ca/cic/datasets/ids-2017.html).
+2. Unzip the 8 CSVs into `ai-engine/data/raw/` (git-ignored).
+3. `cd ai-engine; .\.venv\Scripts\python.exe -m training.train_rf` (about 5–15 min; `--help` for options).
+
+The script removes Infinity/NaN rows and duplicates **before** the 80/20 stratified split, groups the 15 labels
+into 9 families, caps very large classes, and leaves out `destination_port` by default (in CIC-IDS2017 attacks
+hit fixed lab ports, so a model could "detect" them by memorising port numbers). It writes
+`models/flow_rf.joblib` plus `reports/flow_rf_report.{md,json}` with per-class precision/recall/F1, the
+confusion matrix and feature importances. The running AI engine picks up a new model without a restart.
+**These scores are on CIC-IDS2017's own lab traffic. How well the model works on traffic measured by
+XenoNet is unknown until the cross-domain test in Milestone 6.**
+
+**How detections are made:** after each agent batch is stored, the backend queues it for analysis
+(ingestion never waits for the AI engine). Non-BENIGN flows with probability ≥ `XENONET_DETECTION_MIN_CONFIDENCE`
+and host windows flagged by the baseline become **detections**. A host window is flagged if the Isolation
+Forest scores it above the baseline's 99.5th percentile, **or** if a feature is far above anything seen in
+the baseline (more than the baseline maximum + max(3×IQR, half the maximum, 10)). The second check exists
+because a tree model only splits inside the range it was trained on: if normal traffic never had failed
+connections, "198 failed connections" can look only mildly unusual to the forest. Windows the agent didn't
+observe in full (it started or stopped mid-minute) are marked `partial` and are neither scored nor used for
+training, because their low counts would look unusual. Each one keeps:
+- the model version and the data source (`simulation` stays labelled);
+- an explanation: the features furthest from typical normal values (for the flow model, weighted by
+  feature importance);
+- a link to its evidence (the flow or the host window).
+
+Severity comes from fixed rules: the attack family, lowered one step when the model's confidence is below 85%.
+A detection is a model output for a person to review, not a confirmed attack.
+
+API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
+`/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
+
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 34 tests: auth/RBAC/audit, ingestion/monitoring, devices/diagnostics, timeline/throughput/map
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 58 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization
+cd backend; npm test                                   # 43 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections (fake AI engine)
+cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 11 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 59 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -188,7 +233,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ✅ |
 | M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ✅ |
 | M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | ✅ |
-| M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | |
+| M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ (RF awaits the dataset) |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | |
 | M7 | Incident correlation | |
 | M8 | AI investigation (mock provider first, grounded citations) | |

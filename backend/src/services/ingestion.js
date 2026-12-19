@@ -5,6 +5,7 @@ import { NetworkMetric } from '../models/NetworkMetric.js';
 import { HostWindow } from '../models/HostWindow.js';
 import { ProbeSample } from '../models/ProbeSample.js';
 import { upsertAgentDevices, upsertTrafficHosts } from './devices.js';
+import { queueAnalysis } from './detection.js';
 import { emit } from '../sockets/index.js';
 import { logger } from '../utils/logger.js';
 
@@ -40,6 +41,7 @@ const hostWindowSchema = z.object({
   source,
   windowStart: iso,
   windowEnd: iso,
+  partial: z.boolean().default(false), // agent didn't observe the whole window (start-up/shutdown)
   features: featureMap,
 });
 
@@ -168,6 +170,9 @@ export async function ingestBatch(batch) {
   // Devices: sequential, because both update the same Device documents.
   const devices = await upsertAgentDevices(agentId, batch.devices);
   await upsertTrafficHosts(agentId, batch.hostWindows);
+
+  // ML analysis runs in the background; ingestion never waits for the AI engine.
+  queueAnalysis(agentId, batch.flows, batch.hostWindows.filter((w) => !w.partial));
 
   agents.set(agentId, { agentId, mode, lastSeenAt: new Date().toISOString(), stats: batch.agentStats ?? {} });
 

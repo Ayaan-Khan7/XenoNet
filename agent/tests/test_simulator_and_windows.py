@@ -56,3 +56,24 @@ def test_window_not_flushed_before_it_ends():
         agg.add_flow(f, now=1201.0)
     assert agg.flush_if_due(now=1230.0) == []
     assert agg.flush_if_due(now=1261.0)
+
+
+def test_windows_are_marked_partial_when_not_fully_observed():
+    """The agent started mid-window, or is shutting down: counts are artificially low,
+    so the window is flagged and the ML models skip it."""
+    agg = HostWindowAggregator(LOCAL, window_seconds=60)
+    sim = TrafficSimulator(seed=4)
+
+    def feed(t):
+        for f, _ in run(sim.generate_second(t)):
+            agg.add_flow(f, now=t + 1)
+
+    feed(1229.0)                       # agent started at :29 of window 1200–1260
+    first = agg.flush_if_due(now=1261.0)
+    assert first and all(w["partial"] for w in first)
+    feed(1270.0)                       # observed from the start of window 1260–1320
+    full = agg.flush_if_due(now=1321.0)
+    assert full and not any(w["partial"] for w in full)
+    feed(1330.0)
+    last = agg.flush_if_due(now=1335.0, force=True)  # shutdown before 1380
+    assert last and all(w["partial"] for w in last)
