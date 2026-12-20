@@ -12,14 +12,17 @@ import { logger } from '../utils/logger.js';
 
 const TIMEOUTS_MS = { traceroute: 150_000, connectivity: 120_000, ping: 60_000, default: 30_000 };
 
-export async function startDiagnostic({ test, target, options }, req) {
+// `system` (optional): { name } when an automation rule, not a person, requests it.
+export async function startDiagnostic({ test, target, options }, req, system = null) {
   const doc = await DiagnosticResult.create({
     test,
     target,
     options,
-    requestedBy: { userId: req.user.id, email: req.user.email, kind: 'user' },
+    requestedBy: system ? { email: system.name, kind: 'system' } : { userId: req.user.id, email: req.user.email, kind: 'user' },
   });
-  await audit(req, 'diagnostic.run', { target: doc._id.toString(), details: { test, target } });
+  await audit(req, 'diagnostic.run', {
+    target: doc._id.toString(), details: { test, target }, ...(system ? { actor: { kind: 'system', email: system.name } } : {}),
+  });
   emit('diagnostic:started', { id: doc._id, test, target });
 
   // Not awaited: runs in the background.

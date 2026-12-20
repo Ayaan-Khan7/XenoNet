@@ -16,7 +16,7 @@ const eventSchema = new mongoose.Schema(
     at: { type: Date, default: Date.now },
     type: {
       type: String,
-      enum: ['created', 'detections_added', 'severity_changed', 'status_changed', 'assigned', 'note', 'merged', 'title_changed', 'investigation'],
+      enum: ['created', 'detections_added', 'severity_changed', 'status_changed', 'assigned', 'note', 'merged', 'title_changed', 'investigation', 'automation', 'containment'],
       required: true,
     },
     actor: { kind: { type: String, enum: ['system', 'user'], default: 'system' }, name: String, email: String },

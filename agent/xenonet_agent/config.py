@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     metrics_interval: float = Field(5.0, alias="XENONET_METRICS_INTERVAL", gt=0)
     batch_max_flows: int = Field(1000, alias="XENONET_BATCH_MAX_FLOWS", gt=0, le=5000)
     buffer_dir: Path = Field(AGENT_DIR / "buffer", alias="XENONET_BUFFER_DIR")
+    # Milestone 9: active lab blocks (so expiry survives restarts)
+    containment_state: Path = Field(AGENT_DIR / "state" / "containment.json", alias="XENONET_CONTAINMENT_STATE")
     buffer_max_mb: int = Field(50, alias="XENONET_BUFFER_MAX_MB", gt=0)
 
     # ── networks ──

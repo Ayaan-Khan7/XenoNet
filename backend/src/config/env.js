@@ -19,6 +19,11 @@ const schema = z.object({
   XENONET_DETECTION_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   // New detections join an active incident about the same host if it was last active within this window.
   XENONET_INCIDENT_WINDOW_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(60),
+  // Containment (Milestone 9): only addresses in these networks (each ≤ /24) can ever be blocked.
+  XENONET_LAB_CIDRS: z.string().default('192.168.56.0/24'),
+  XENONET_MAX_BLOCK_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(240),
+  // A block request nobody approves within this time is cancelled.
+  XENONET_APPROVAL_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(60),
 });
 
 const parsed = schema.safeParse(process.env);

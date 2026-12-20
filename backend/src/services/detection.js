@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { Detection } from '../models/Detection.js';
 import { correlate } from './incidents.js';
+import { runAutomation } from './automation.js';
 import { internalRequest } from './clients/internalHttp.js';
 import { emit } from '../sockets/index.js';
 import { logger } from '../utils/logger.js';
@@ -165,11 +166,13 @@ async function analyse({ agentId, flows, hostWindows }) {
         ({ kind, label, severity, source, srcIp, dstIp, hostIp, observedAt, confidence, percentile })),
     });
     // Group into incidents. A failure here must not lose the detections (already stored).
+    let results = [];
     try {
-      await correlate(inserted);
+      results = await correlate(inserted);
     } catch (err) {
       status.correlationErrors += 1;
       logger.error({ err: err.message }, 'incident correlation failed');
     }
+    await runAutomation(results); // never throws
   }
 }

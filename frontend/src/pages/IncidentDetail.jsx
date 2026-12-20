@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  IconArrowLeft, IconGitMerge, IconMessage, IconScale, IconSparkles, IconUserCheck,
+  IconArrowLeft, IconGitMerge, IconLock, IconMessage, IconScale, IconSparkles, IconUserCheck,
 } from '@tabler/icons-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -19,6 +19,7 @@ import { formatDateTime, formatNumber, timeAgo } from '../utils/format.js';
 import { STATUS_LABEL, StatusBadge } from './Incidents.jsx';
 import { DetectionDetail, LABEL_HELP } from './ThreatDetection.jsx';
 import { useInvestigate } from './Investigate.jsx';
+import { ActionDecision, ActionRow, useNow } from './Automation.jsx';
 
 // "1-200, 443, 8080" from a list of ports
 export function portRanges(ports) {
@@ -190,6 +191,47 @@ function HostLine({ ip, device, role, count, flows }) {
   );
 }
 
+function ContainModal({ incident, opened, maxMinutes, onClose, onDone }) {
+  const hosts = [incident.primaryIp, ...(incident.targets ?? []).map((t) => t.ip)].filter((v, i, a) => a.indexOf(v) === i);
+  const [ip, setIp] = useState(hosts[0]);
+  const [minutes, setMinutes] = useState('15');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const durations = [15, 30, 60, 120, 240, 480, 1440].filter((m) => m <= maxMinutes);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/incidents/${incident._id}/actions`, { method: 'POST', body: { ip, durationMinutes: Number(minutes), reason } });
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal opened={opened} onClose={onClose} title={`Request containment for ${incident.ref}`} size="max-w-lg">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        {incident.source === 'simulation'
+          ? <Alert type="warning" title="Simulated incident">The approval workflow runs, but nothing is applied: these hosts do not exist.</Alert>
+          : <Alert type="info">Blocks all traffic between this PC and the address in Windows Firewall. Only lab addresses are accepted. An admin must approve, and the block lifts itself at the time limit.</Alert>}
+        <Select label="Host" value={ip} onChange={(e) => setIp(e.target.value)} options={hosts.map((h) => ({ value: h, label: h === incident.primaryIp ? `${h} (source)` : `${h} (target)` }))} />
+        <Select label="For" value={minutes} onChange={(e) => setMinutes(e.target.value)} options={durations.map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}` }))} />
+        <TextArea label="Reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} description="Shown to the approver and kept in the audit log." />
+        {error && <Alert type="error">{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={busy}>Request approval</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function IncidentDetail() {
   const { id } = useParams();
   const { hasRole } = useAuth();
@@ -205,15 +247,24 @@ export default function IncidentDetail() {
   const [actionError, setActionError] = useState(null);
   const [detection, setDetection] = useState(null);
   const [investigations, setInvestigations] = useState([]);
+  const [actions, setActions] = useState([]);
+  const [containOpen, setContainOpen] = useState(false);
+  const [maxBlock, setMaxBlock] = useState(240);
+  const [decideAction, setDecideAction] = useState(null);
+  const now = useNow();
+  const isAdmin = hasRole('admin');
   const { run: investigate, busy: investigating, error: investigateError } = useInvestigate();
 
   const load = useCallback(() => {
     api(`/incidents/${id}/investigations`).then((r) => setInvestigations(r.items)).catch(() => {});
+    api(`/actions?status=all&incident=${id}`).then((r) => setActions(r.actions)).catch(() => {});
     return api(`/incidents/${id}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message));
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (canAct) api('/incidents/assignable-users').then((r) => setUsers(r.users)).catch(() => {}); }, [canAct]);
   useSocketEvent('incidents:changed', (p) => { if (p?.incidents?.some((i) => String(i.id) === id)) load(); });
+  useSocketEvent('actions:changed', load);
+  useEffect(() => { api('/automation/status').then((st) => setMaxBlock(st.maxBlockMinutes)).catch(() => {}); }, []);
 
   const patch = async (body) => {
     setBusy(true);
@@ -301,8 +352,18 @@ export default function IncidentDetail() {
             </label>
             <Button size="sm" variant="subtle" leftIcon={IconScale} onClick={() => setSeverityOpen(true)}>Severity…</Button>
             <Button size="sm" variant="subtle" leftIcon={IconGitMerge} onClick={() => setMergeOpen(true)}>Merge…</Button>
+            {inc.source !== 'replay' && <Button size="sm" variant="subtle" leftIcon={IconLock} onClick={() => setContainOpen(true)}>Contain…</Button>}
           </div>
           {actionError && <div className="mt-3"><Alert type="error">{actionError}</Alert></div>}
+        </Card>
+      )}
+
+      {actions.length > 0 && (
+        <Card className="mb-4">
+          <CardHeader title="Containment" description={<span>Time-limited blocks for this incident. <Link className="text-brand-4 hover:underline" to="/automation">All actions</Link></span>} />
+          <div className="space-y-2">
+            {actions.map((a) => <ActionRow key={a._id} a={a} now={now} canAct={canAct} isAdmin={isAdmin} onDecide={(x, k) => setDecideAction({ a: x, k })} />)}
+          </div>
         </Card>
       )}
 
@@ -410,7 +471,7 @@ export default function IncidentDetail() {
                   <div className="min-w-0">
                     <p className={e.type === 'note' ? 'whitespace-pre-wrap text-dark-0' : 'text-dark-1'}>{e.message}</p>
                     <p className="text-xs text-dark-3">
-                      {e.actor?.kind === 'user' ? e.actor.name : 'XenoNet'} · {formatDateTime(e.at)}
+                      {e.actor?.kind === 'user' ? e.actor.name : e.actor?.name ?? 'XenoNet'} · {formatDateTime(e.at)}
                       {EVENT_ICON_COLOR[e.type] && e.type !== 'note' && ` · ${e.type.replace('_', ' ')}`}
                     </p>
                   </div>
@@ -422,6 +483,8 @@ export default function IncidentDetail() {
       </div>
 
       <DecisionModal incident={inc} status={decision} onClose={() => setDecision(null)} onDone={load} />
+      {containOpen && <ContainModal incident={inc} opened={containOpen} maxMinutes={maxBlock} onClose={() => setContainOpen(false)} onDone={load} />}
+      {decideAction && <ActionDecision action={decideAction.a} kind={decideAction.k} onClose={() => setDecideAction(null)} onDone={load} />}
       <SeverityModal key={`${inc.severity}-${severityOpen}`} incident={inc} opened={severityOpen} onClose={() => setSeverityOpen(false)} onDone={load} />
       <MergeModal incident={inc} opened={mergeOpen} onClose={() => setMergeOpen(false)} onDone={load} />
       <DetectionDetail id={detection} onClose={() => setDetection(null)} />

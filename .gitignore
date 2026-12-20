@@ -24,6 +24,7 @@ ai-engine/models/*.joblib
 
 # Agent offline buffer
 agent/buffer/
+agent/state/
 
 # OS / editor
 .DS_Store

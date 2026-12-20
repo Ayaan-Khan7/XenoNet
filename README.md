@@ -206,6 +206,44 @@ A detection is a model output for a person to review, not a confirmed attack.
 API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
 `/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
 
+## Automation and containment (Milestone 9)
+
+**Automation** (sidebar) has two parts.
+
+**Containment: time-limited blocks of ONE lab host.** From an incident (**Contain…**) an analyst requests a block of one
+of its hosts, for a limited time and with a reason. Nothing happens until an **admin approves**. The agent then adds two
+Windows Firewall rules (traffic in and out) named `XenoNet-<id>`, and they are removed when the time is up.
+
+Safety rules, checked by the backend **and** again by the agent:
+- **Addresses:** only inside `XENONET_LAB_CIDRS` (each ≤ /24), on a network attached to this PC. Never this PC, the
+  gateway, or a network/broadcast address.
+- **Data source:** live incidents only. Replayed recordings are refused. Simulated incidents run the whole workflow but
+  are marked *simulated*, and nothing is sent to the agent.
+- **Limits:** at most `XENONET_MAX_BLOCK_MINUTES` (default 240). One open block per address. Requests not approved within
+  `XENONET_APPROVAL_TIMEOUT_MINUTES` are cancelled.
+- **Expiry, enforced twice:** by the backend every 15 s, and by the agent itself, so a block ends even if the backend is
+  down. The agent keeps its blocks in `agent/state/containment.json`. On start-up it lifts expired blocks, and any
+  `XenoNet-*` rule it doesn't know, so it fails open rather than leaving a stale block.
+- **Reconciliation:** the backend and the agent compare their lists every minute and fix any disagreement.
+- **Early end:** any analyst can withdraw a request or lift a block early (with a reason).
+- **No commands:** `netsh` is called with fixed arguments and no shell. There is no "run a command" anywhere.
+- **Records:** every step is on the action, the incident timeline and the audit log.
+
+> Changing Windows Firewall needs **administrator rights**. Run the agent from an *elevated* PowerShell for real lab
+> blocks. Otherwise the Automation page says so, and approving a real block fails with that reason; nothing is faked.
+
+**Rules** (admins create them, everyone can read them): *when an incident opens or its severity goes up*, with a minimum
+severity and optional detection types and data sources, run up to 5 actions from a fixed list:
+- add a note, assign, set to investigating;
+- run a ping/tcp diagnostic (live incidents only);
+- **request** a block. It still needs an admin's approval.
+
+A rule runs at most once per incident and trigger. Every run and its results are listed.
+
+API: `GET /api/automation/status` · `GET|POST /api/automation/rules` · `PUT|DELETE /api/automation/rules/:id` ·
+`GET /api/automation/runs` · `GET /api/actions?status=open|all|…&incident=` · `POST /api/incidents/:id/actions {ip,
+durationMinutes, reason}` · `POST /api/actions/:id/approve|reject|rollback {note}` (approve/reject: admin)
+
 ## AI investigation (Milestone 8)
 
 **AI Investigation** explains an incident from the evidence XenoNet stored. Open it from the sidebar, or use
@@ -284,9 +322,9 @@ hostnames), with caps on ports, attempts, rate and duration.
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 58 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations (fake AI engine)
+cd backend; npm test                                   # 65 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment (fake AI engine and agent)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 80 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 93 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall)
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -312,7 +350,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
 | M7 | Incident correlation | ✅ |
 | M8 | AI investigation (mock provider first, grounded citations) | ✅ |
-| M9 | Automation: approvals, guarded expiring restrictions, verification | |
+| M9 | Automation: approvals, guarded expiring restrictions, verification | ✅ |
 | M10 | Reports, tests, documentation, demo | |
 
 ## Credits

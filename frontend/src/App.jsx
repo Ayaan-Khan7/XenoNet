@@ -13,6 +13,7 @@ import ThreatDetection from './pages/ThreatDetection.jsx';
 import Incidents from './pages/Incidents.jsx';
 import IncidentDetail from './pages/IncidentDetail.jsx';
 import Investigate from './pages/Investigate.jsx';
+import Automation from './pages/Automation.jsx';
 import InvestigationDetail from './pages/InvestigationDetail.jsx';
 import Diagnostics from './pages/Diagnostics.jsx';
 import ComingSoon from './pages/ComingSoon.jsx';
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="incidents/:id" element={<IncidentDetail />} />
         <Route path="investigate" element={<Investigate />} />
         <Route path="investigate/:id" element={<InvestigationDetail />} />
+        <Route path="automation" element={<Automation />} />
         <Route path="devices" element={<Devices />} />
         <Route path="diagnostics" element={<Diagnostics />} />
         {NAV_ITEMS.filter((i) => i.milestone).map((i) => (

@@ -10,6 +10,7 @@ import * as live from '../controllers/liveController.js';
 import * as detections from '../controllers/detectionsController.js';
 import * as incidents from '../controllers/incidentsController.js';
 import * as investigations from '../controllers/investigationsController.js';
+import * as automation from '../controllers/automationController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -118,6 +119,20 @@ api.get('/investigations', requireAuth, validate({ query: investigations.recentQ
 api.get('/investigations/:id', requireAuth, validate({ params: investigations.idParam }), investigations.detail);
 api.post('/investigations/:id/questions', requireAuth, requireRole('analyst'), validate({ params: investigations.idParam, body: investigations.questionBody }), investigations.ask);
 api.post('/investigations/:id/steps/:step/run', requireAuth, requireRole('analyst'), diagLimiter, validate({ params: investigations.stepParams }), investigations.runStep);
+
+// Automation and containment (Milestone 9)
+api.get('/automation/status', requireAuth, automation.status);
+api.get('/automation/rules', requireAuth, automation.listRules);
+api.post('/automation/rules', requireAuth, requireRole('admin'), validate({ body: automation.ruleBody }), automation.createRule);
+api.put('/automation/rules/:id', requireAuth, requireRole('admin'), validate({ params: automation.idParam, body: automation.ruleBody }), automation.updateRule);
+api.delete('/automation/rules/:id', requireAuth, requireRole('admin'), validate({ params: automation.idParam }), automation.deleteRule);
+api.get('/automation/runs', requireAuth, validate({ query: automation.runsQuery }), automation.listRuns);
+api.get('/actions', requireAuth, validate({ query: automation.actionsQuery }), automation.listActions);
+api.get('/actions/:id', requireAuth, validate({ params: automation.idParam }), automation.actionDetail);
+api.post('/incidents/:id/actions', requireAuth, requireRole('analyst'), validate({ params: automation.idParam, body: automation.requestBody }), automation.requestAction);
+api.post('/actions/:id/approve', requireAuth, requireRole('admin'), validate({ params: automation.idParam, body: automation.noteBody }), automation.approveAction);
+api.post('/actions/:id/reject', requireAuth, requireRole('admin'), validate({ params: automation.idParam, body: automation.requiredNoteBody }), automation.rejectAction);
+api.post('/actions/:id/rollback', requireAuth, requireRole('analyst'), validate({ params: automation.idParam, body: automation.requiredNoteBody }), automation.rollbackAction);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

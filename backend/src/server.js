@@ -7,6 +7,7 @@ import { createApp } from './app.js';
 import { initSockets } from './sockets/index.js';
 import { logger } from './utils/logger.js';
 import { startDeviceStatusJob } from './services/devices.js';
+import { startContainmentJob } from './services/responseActions.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -29,6 +30,7 @@ server.on('error', (err) => {
 // so the health endpoint can tell you what is wrong.
 connectDatabase();
 startDeviceStatusJob(); // marks devices offline when not seen for 5 minutes
+startContainmentJob(); // expires blocks, cancels unapproved requests, reconciles with the agent
 
 async function shutdown(signal) {
   logger.info(`${signal} received, shutting down`);

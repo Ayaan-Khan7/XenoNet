@@ -5,7 +5,8 @@ deliberately tiny:
   * it listens on 127.0.0.1 only (unreachable from the network),
   * every request needs the shared internal token,
   * it exposes a FIXED list of actions – there is no "run a command" endpoint.
-Later milestones add: diagnostics (M3) and guarded lab restrictions (M9).
+Diagnostics (M3) and time-limited lab containment (M9) are the only actions
+that do anything beyond reading.
 """
 import hmac
 import platform
@@ -30,14 +31,22 @@ def require_internal_token(x_xenonet_internal_token: str | None = Header(default
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid internal token")
 
 
-def create_app(pipeline: Pipeline | None) -> FastAPI:
+def create_app(pipeline: Pipeline | None, containment=None) -> FastAPI:
     started = time.time()
+    from xenonet_agent.containment.firewall import Containment, ContainmentError, NotElevated
+
+    if containment is None and pipeline is not None:  # the real agent; tests pass their own
+        containment = Containment(settings.lab_networks, settings.containment_state)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if pipeline:
             pipeline.start()
+        if containment and pipeline:
+            containment.start()  # lifts expired/unknown blocks, then checks expiry every 15 s
         yield
+        if containment:
+            containment.stop()
         if pipeline:
             pipeline.stop()  # flush open flows and send (or buffer) them
 
@@ -75,7 +84,46 @@ def create_app(pipeline: Pipeline | None) -> FastAPI:
             "interfaces": system_info.interfaces(),
             "pipeline": snap,
             "sweep_cidrs": [str(n) for n in settings.sweep_networks],
+            "containment": _containment_status(),
         }
+
+    def _containment_status() -> dict:
+        if not containment:
+            return {"available": False, "reason": "containment is not enabled in this process"}
+        ok, why = containment.ready()
+        return {"available": ok, "reason": why, "active": len(containment.active())}
+
+    # ── Lab containment (Milestone 9): block ONE lab address, time-limited ──
+    def _need_containment():
+        if not containment:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "containment is not enabled")
+        return containment
+
+    @app.post("/containment/block")
+    def block(req: BlockRequest) -> dict:
+        c = _need_containment()
+        try:
+            return c.block(req.actionId, req.ip, req.minutes)
+        except NotElevated as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        except ContainmentError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    @app.post("/containment/unblock")
+    def unblock(req: UnblockRequest) -> dict:
+        c = _need_containment()
+        try:
+            return c.unblock(req.actionId, req.reason)
+        except NotElevated as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        except ContainmentError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    @app.get("/containment/blocks")
+    def blocks() -> dict:
+        c = _need_containment()
+        ok, why = c.ready()
+        return {"available": ok, "reason": why, "blocks": c.active()}
 
     # ── Diagnostics (Milestone 3): fixed set of tests, validated targets ──
     @app.post("/diagnostics/run")
@@ -115,6 +163,17 @@ class DiagnosticRequest(BaseModel):
     test: Literal["ping", "traceroute", "dns", "http", "tcp", "interfaces", "connectivity"]
     target: str = Field("", max_length=300)
     options: dict = Field(default_factory=dict)
+
+
+class BlockRequest(BaseModel):
+    actionId: str = Field(..., pattern=r"^[a-f0-9]{24}$")
+    ip: str = Field(..., max_length=15)
+    minutes: int = Field(..., ge=1, le=24 * 60)
+
+
+class UnblockRequest(BaseModel):
+    actionId: str = Field(..., pattern=r"^[a-f0-9]{24}$")
+    reason: Literal["expired", "rolled_back", "reconcile"] = "rolled_back"
 
 
 class SweepRequest(BaseModel):

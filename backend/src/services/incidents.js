@@ -225,6 +225,7 @@ export async function correlate(detections) {
   for (const t of touched.values()) {
     const { inc } = t;
     const quiet = inc.status === 'false_positive';
+    const rankBefore = t.isNew ? null : inc.severityRank;
     if (t.isNew) {
       refresh(inc);
       pushEvent(inc, {
@@ -245,7 +246,10 @@ export async function correlate(detections) {
       updateMany: { filter: { _id: { $in: t.added.filter((a) => a.role === role).map((a) => a.d._id) } }, update: { $set: { incidentId: inc._id, incidentRole: role } } },
     }));
     await Detection.bulkWrite(ops);
-    results.push({ id: inc._id, ref: incidentRef(inc.number), isNew: t.isNew, added: t.added.length, severity: inc.severity, quiet });
+    results.push({
+      id: inc._id, ref: incidentRef(inc.number), isNew: t.isNew, added: t.added.length, severity: inc.severity, quiet,
+      escalated: !t.isNew && inc.severityRank > rankBefore,
+    });
   }
   const visible = results.filter((r) => !r.quiet);
   if (visible.length) emit('incidents:changed', { incidents: visible });
