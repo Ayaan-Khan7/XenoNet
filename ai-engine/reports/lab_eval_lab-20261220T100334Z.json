@@ -1,0 +1,179 @@
+{
+  "kind": "xenonet-lab-evaluation",
+  "version": 1,
+  "runId": "lab-20261220T100334Z",
+  "evaluatedAt": "2026-12-20T11:11:38+00:00",
+  "model": {
+    "trainedAt": "2026-12-20T11:11:32+00:00",
+    "dataset": "CIC-IDS2017 (MachineLearningCSV)",
+    "excludedFeatures": [
+      "destination_port"
+    ]
+  },
+  "threshold": 0.7,
+  "lab": {
+    "attacker": "192.168.56.1",
+    "target": "192.168.56.101",
+    "phases": [
+      {
+        "scenario": "normal_web",
+        "label": "BENIGN",
+        "start": "2026-12-20T10:03:35.787Z",
+        "end": "2026-12-20T10:05:39.515Z",
+        "error": null
+      },
+      {
+        "scenario": "normal_ssh",
+        "label": "BENIGN",
+        "start": "2026-12-20T10:05:49.515Z",
+        "end": "2026-12-20T10:08:08.660Z",
+        "error": null
+      },
+      {
+        "scenario": "portscan",
+        "label": "PortScan",
+        "start": "2026-12-20T10:08:18.661Z",
+        "end": "2026-12-20T10:08:29.273Z",
+        "error": null
+      },
+      {
+        "scenario": "normal_web",
+        "label": "BENIGN",
+        "start": "2026-12-20T10:08:39.273Z",
+        "end": "2026-12-20T10:10:44.228Z",
+        "error": null
+      },
+      {
+        "scenario": "ssh_bruteforce",
+        "label": "BruteForce",
+        "start": "2026-12-20T10:10:54.228Z",
+        "end": "2026-12-20T10:11:24.008Z",
+        "error": null
+      },
+      {
+        "scenario": "normal_web",
+        "label": "BENIGN",
+        "start": "2026-12-20T10:11:34.007Z",
+        "end": "2026-12-20T10:13:39.025Z",
+        "error": null
+      },
+      {
+        "scenario": "http_flood",
+        "label": "DoS",
+        "start": "2026-12-20T10:13:49.026Z",
+        "end": "2026-12-20T10:14:19.431Z",
+        "error": null
+      },
+      {
+        "scenario": "normal_web",
+        "label": "BENIGN",
+        "start": "2026-12-20T10:14:29.433Z",
+        "end": "2026-12-20T10:16:31.048Z",
+        "error": null
+      }
+    ]
+  },
+  "flows": {
+    "scored": 2559
+  },
+  "perLabel": {
+    "BENIGN": {
+      "flows": 77,
+      "predicted": {
+        "BENIGN": 77
+      },
+      "falsePositiveRate": 0.0,
+      "meanConfidenceOfTop": 0.9533
+    },
+    "BruteForce": {
+      "flows": 40,
+      "predicted": {
+        "BENIGN": 40
+      },
+      "recall": 0.0,
+      "detectedAsAnyAttack": 0.0,
+      "meanConfidenceOfTop": 0.948
+    },
+    "DoS": {
+      "flows": 1418,
+      "predicted": {
+        "BENIGN": 1418
+      },
+      "recall": 0.0,
+      "detectedAsAnyAttack": 0.0,
+      "meanConfidenceOfTop": 0.9811
+    },
+    "PortScan": {
+      "flows": 1024,
+      "predicted": {
+        "BENIGN": 1024
+      },
+      "recall": 0.0,
+      "detectedAsAnyAttack": 0.0,
+      "meanConfidenceOfTop": 0.9652
+    }
+  },
+  "summary": {
+    "attackRecall": {
+      "BruteForce": 0.0,
+      "DoS": 0.0,
+      "PortScan": 0.0
+    },
+    "macroAttackRecall": 0.0,
+    "benignFalsePositiveRate": 0.0,
+    "precisionOfAlerts": null
+  },
+  "cicComparison": {
+    "BruteForce": {
+      "cicRecall": 0.9962,
+      "labRecall": 0.0
+    },
+    "DoS": {
+      "cicRecall": 0.9968,
+      "labRecall": 0.0
+    },
+    "PortScan": {
+      "cicRecall": 0.9993,
+      "labRecall": 0.0
+    }
+  },
+  "confusionMatrix": {
+    "labels": [
+      "BENIGN",
+      "BruteForce",
+      "DoS",
+      "PortScan"
+    ],
+    "matrix": [
+      [
+        77,
+        0,
+        0,
+        0
+      ],
+      [
+        40,
+        0,
+        0,
+        0
+      ],
+      [
+        1418,
+        0,
+        0,
+        0
+      ],
+      [
+        1024,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "notes": [
+    "One attacker and one target, short Python-generated scenarios: a small sample, not a benchmark.",
+    "The lab tools differ from CIC-IDS2017's (nmap, Patator, Hulk...), so some differences are expected even before network effects.",
+    "Attack flows are labelled by time window and host pair; a few flows in an attack phase may be benign protocol housekeeping."
+  ]
+}

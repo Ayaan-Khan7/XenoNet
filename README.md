@@ -9,12 +9,14 @@ block. Reports summarise all of it.
 
 > **Status: all ten milestones are built and tested** (see [What is verified](#what-is-verified-and-what-is-not)).
 > Honest limits up front:
-> - The **attack classifier** (Random Forest) needs the CIC-IDS2017 dataset, which you download yourself. Until
->   then, only the host baseline (Isolation Forest) produces detections.
+> - The **attack classifier** (Random Forest) scores 99.8% accuracy on CIC-IDS2017's own test data but caught
+>   **0%** of the attacks recorded in our VirtualBox lab (it labelled every flow normal). On your own network, rely
+>   on the **host baseline** (Isolation Forest), which learns normal from your traffic. See
+>   [`ai-engine/reports/`](ai-engine/reports/) and *Cross-domain result* below.
 > - The **investigation writer is a mock** (fixed rules, not an AI model). It is labelled as such everywhere, and
 >   the grounding check applies to any future real model.
-> - **Real firewall blocks** need the VirtualBox lab and the agent running as Administrator. They have been tested
->   with a fake firewall, not yet against the lab.
+> - **Real firewall blocks** need the agent running as Administrator. They have been tested with a fake firewall,
+>   not yet against the lab VM.
 >
 > XenoNet never shows fake data. Simulated and replayed data is labelled as such on every page and report.
 
@@ -355,6 +357,25 @@ Markdown exports are recorded in the audit log.
 API: `GET /api/reports/summary?days=1..30&source=&tz=<minutes>&format=json|md` ·
 `GET /api/reports/incidents/:id?format=json|md`
 
+## Cross-domain result
+
+Trained on CIC-IDS2017 (MachineLearningCSV, destination port left out) and scored on one lab run
+(`lab-20261220T100334Z`: Windows host 192.168.56.1 → Ubuntu 24.04 VM 192.168.56.101, VirtualBox in Hyper-V mode):
+
+| Class | CIC-IDS2017 test recall | Lab flows | Lab recall |
+|---|---|---|---|
+| BENIGN | 99.8% | 77 | 100% (no false alarms) |
+| PortScan | 99.9% | 1,024 | **0%** |
+| DoS | 99.7% | 1,418 | **0%** |
+| BruteForce | 99.6% | 40 | **0%** |
+
+Not a pipeline bug: the lab flows use the same feature code as live monitoring, units match CIC's (µs), and the
+model is confident (≈95–98% BENIGN). The lab scan *behaves* like CIC's scans (one packet each way, no payload), but
+the attacker's TCP window (65535 on Windows vs 29200 / 1024 from Kali and nmap in 2017), timing (VM in Hyper-V mode:
+824 µs vs 50 µs per probe) and tools differ. Retraining without the two window features still gave 0% and was worse
+on CIC, so there is no single cause. Conclusion: the classifier learned the 2017 testbed, not attacks in general;
+a single small run is not a benchmark, but it is a clear warning.
+
 ## What is verified, and what is not
 
 | Area | Verified with real services | Covered by automated tests only / not yet |
@@ -362,9 +383,9 @@ API: `GET /api/reports/summary?days=1..30&source=&tz=<minutes>&format=json|md` �
 | Capture & flows | simulation; live capture on this PC's Wi-Fi (its own traffic) | pcap replay (automated tests with generated captures) |
 | Diagnostics & discovery | all seven diagnostics, passive discovery (`arp -a`) and gateway/1.1.1.1 probes on this PC's Wi-Fi | ARP sweep of the lab subnet (needs the lab) |
 | Host baseline (Isolation Forest) | trained on simulated traffic; detects the injected scans | live-traffic baseline on your network |
-| Flow classifier (Random Forest) | — | training/inference pipeline (synthetic data); **needs CIC-IDS2017** |
-| Lab scenarios & cross-domain evaluation | guard refuses non-lab targets | full run (needs VirtualBox VM + trained RF) |
-| Incidents | correlation, severity, workflow, merge (simulation) | escalation by attack *types* (needs the RF) |
+| Flow classifier (Random Forest) | trained on CIC-IDS2017 (macro F1 0.959 on its held-out 20%) | — |
+| Lab scenarios & cross-domain evaluation | full run against the Ubuntu lab VM (2,559 flows); RF recall on lab attacks **0%** | — |
+| Incidents | correlation, severity, workflow, merge (simulation) | escalation by attack *types* on lab traffic (the RF finds none) |
 | AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
 | Containment & rules | rule → request → approval → expiry/lift (simulated) | **real Windows Firewall blocks** (fake firewall; needs lab + elevated agent) |
 | Reports | summary and incident reports, Markdown and print | — |
@@ -415,8 +436,8 @@ Details and the threat model are in [`docs/security.md`](docs/security.md). In s
 | M2 | Agent: capture, flow table, features, simulation & pcap replay, ingestion | ✅ |
 | M3 | Device discovery & diagnostics (ping, DNS, traceroute, HTTP) | ✅ |
 | M4 | Dashboard: Live Monitoring, Network Map (SVG), charts | ✅ |
-| M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ (RF awaits the dataset) |
-| M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
+| M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ |
+| M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ (run on 2026-12-20; result below) |
 | M7 | Incident correlation | ✅ |
 | M8 | AI investigation (mock provider first, grounded citations) | ✅ |
 | M9 | Automation: rules, approvals, guarded expiring lab blocks | ✅ (real blocks need the lab) |
