@@ -1,6 +1,6 @@
 // Incident Management: correlated incidents, worst first, with live updates.
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { IconRefresh, IconShieldCheck } from '@tabler/icons-react';
 import { api } from '../api/client.js';
 import { useSocketEvent } from '../socket/SocketContext.jsx';
@@ -24,7 +24,9 @@ export function StatusBadge({ status }) {
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
 export default function Incidents() {
-  const [status, setStatus] = useState('active');
+  const [params, setParams] = useSearchParams();
+  const ip = params.get('ip') ?? ''; // e.g. from Reports → most active hosts
+  const [status, setStatus] = useState(ip ? 'all' : 'active');
   const [severity, setSeverity] = useState('');
   const [source, setSource] = useState('');
   const [assigned, setAssigned] = useState('');
@@ -35,7 +37,7 @@ export default function Incidents() {
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
-    const qs = new URLSearchParams({ status, page: String(page), ...(severity && { severity }), ...(source && { source }), ...(assigned && { assigned }) });
+    const qs = new URLSearchParams({ status, page: String(page), ...(severity && { severity }), ...(source && { source }), ...(assigned && { assigned }), ...(ip && { ip }) });
     try {
       const [list, s] = await Promise.all([api(`/incidents?${qs}`), api('/incidents/summary')]);
       setData(list);
@@ -46,10 +48,10 @@ export default function Incidents() {
     } finally {
       setLoading(false);
     }
-  }, [status, severity, source, assigned, page]);
+  }, [status, severity, source, assigned, ip, page]);
 
   useEffect(() => { setLoading(true); load(); }, [load]);
-  useEffect(() => { setPage(1); }, [status, severity, source, assigned]);
+  useEffect(() => { setPage(1); }, [status, severity, source, assigned, ip]);
   useSocketEvent('incidents:changed', load);
 
   const sel = 'h-[34px] rounded-md border border-dark-4 bg-dark-6 px-3 text-sm outline-none focus:border-brand-6 cursor-pointer';
@@ -109,6 +111,11 @@ export default function Incidents() {
         <select aria-label="Assignee" className={sel} value={assigned} onChange={(e) => setAssigned(e.target.value)}>
           {[['', 'Anyone'], ['me', 'Assigned to me'], ['none', 'Unassigned']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        {ip && (
+          <button type="button" onClick={() => setParams({})} className="inline-flex h-[34px] items-center gap-1 rounded-md border border-brand-7 bg-brand-8/15 px-3 text-sm text-brand-4 cursor-pointer">
+            Host {ip} <span aria-hidden>×</span><span className="sr-only">clear host filter</span>
+          </button>
+        )}
       </div>
       {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
 

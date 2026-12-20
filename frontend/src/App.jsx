@@ -21,6 +21,8 @@ import { NAV_ITEMS } from './navigation.js';
 
 // The chart library is large: load it only when the Live Monitoring page is opened.
 const LiveMonitoring = lazy(() => import('./pages/LiveMonitoring.jsx'));
+const Reports = lazy(() => import('./pages/Reports.jsx'));
+const IncidentReport = lazy(() => import('./pages/IncidentReport.jsx'));
 
 export default function App() {
   const { status, refresh } = useAuth();
@@ -32,6 +34,8 @@ export default function App() {
 
   return (
     <Routes>
+      {/* print view: no app chrome */}
+      <Route path="reports/incidents/:id" element={<Suspense fallback={<Loader />}><IncidentReport /></Suspense>} />
       <Route element={<AppShell />}>
         <Route index element={<Overview />} />
         <Route path="settings" element={<Settings />} />
@@ -43,6 +47,7 @@ export default function App() {
         <Route path="investigate" element={<Investigate />} />
         <Route path="investigate/:id" element={<InvestigationDetail />} />
         <Route path="automation" element={<Automation />} />
+        <Route path="reports" element={<Suspense fallback={<Loader />}><Reports /></Suspense>} />
         <Route path="devices" element={<Devices />} />
         <Route path="diagnostics" element={<Diagnostics />} />
         {NAV_ITEMS.filter((i) => i.milestone).map((i) => (

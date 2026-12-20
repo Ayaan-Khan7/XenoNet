@@ -26,8 +26,8 @@ export const NAV_ITEMS = [
   { path: '/diagnostics', label: 'Network Diagnostics', icon: IconStethoscope },
   { path: '/automation', label: 'Automation', icon: IconBoltFilled,
     summary: 'Response rules, an approval queue and time-limited blocks of lab hosts.' },
-  { path: '/reports', label: 'Reports', icon: IconFileAnalyticsFilled, milestone: 10,
-    summary: 'Incident and model-performance reports you can export.' },
+  { path: '/reports', label: 'Reports', icon: IconFileAnalyticsFilled,
+    summary: 'Security summaries and incident reports, as Markdown or PDF.' },
   { path: '/settings', label: 'Settings', icon: IconSettingsFilled },
 ];
 

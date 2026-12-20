@@ -11,6 +11,7 @@ import * as detections from '../controllers/detectionsController.js';
 import * as incidents from '../controllers/incidentsController.js';
 import * as investigations from '../controllers/investigationsController.js';
 import * as automation from '../controllers/automationController.js';
+import * as reports from '../controllers/reportsController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -133,6 +134,10 @@ api.post('/incidents/:id/actions', requireAuth, requireRole('analyst'), validate
 api.post('/actions/:id/approve', requireAuth, requireRole('admin'), validate({ params: automation.idParam, body: automation.noteBody }), automation.approveAction);
 api.post('/actions/:id/reject', requireAuth, requireRole('admin'), validate({ params: automation.idParam, body: automation.requiredNoteBody }), automation.rejectAction);
 api.post('/actions/:id/rollback', requireAuth, requireRole('analyst'), validate({ params: automation.idParam, body: automation.requiredNoteBody }), automation.rollbackAction);
+
+// Reports (Milestone 10)
+api.get('/reports/summary', requireAuth, validate({ query: reports.summaryQuery }), reports.summary);
+api.get('/reports/incidents/:id', requireAuth, validate({ params: reports.incidentParams, query: reports.formatQuery }), reports.incident);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);

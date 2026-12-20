@@ -1,6 +1,7 @@
 # Starts every XenoNet service in its own terminal window (development mode).
 # Usage (from the repository root):   powershell -ExecutionPolicy Bypass -File scripts\dev-start.ps1
-# Add -AdminAgent to start the agent elevated (needed for live capture from Milestone 2).
+# Add -AdminAgent to start the agent elevated: needed for real lab blocks (Windows Firewall), and for
+# live capture only if Npcap was installed "admin-only".
 param([switch]$AdminAgent)
 
 $root = Split-Path -Parent $PSScriptRoot

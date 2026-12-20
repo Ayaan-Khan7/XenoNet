@@ -1,17 +1,22 @@
 # XenoNet
 
-**AI-powered network security, investigation and automated troubleshooting platform.**
+**Network security monitoring, investigation and automated troubleshooting for a home or lab network.**
 
-XenoNet monitors network activity, detects unusual behaviour with real machine-learning
-models, correlates alerts into incidents, investigates them with an evidence-grounded LLM,
-and executes administrator-approved, time-limited responses inside an isolated lab — then
-verifies whether the response worked.
+XenoNet captures network traffic (or replays a recording, or simulates it), turns it into flows, and detects unusual
+behaviour with two machine-learning models. It groups detections into incidents, explains each incident from stored
+evidence with a grounded report, and can contain a lab host with an administrator-approved, time-limited firewall
+block. Reports summarise all of it.
 
-> **Status: Milestone 2 (network monitoring agent) complete.** Auth, roles, audit logging,
-> service health, live/replay/simulated traffic capture, flow features and the Overview's
-> network-activity section work. ML, incidents, AI investigation and automation are built in
-> later milestones (see [Roadmap](#roadmap)). Pages for unbuilt modules say so explicitly —
-> XenoNet never shows fake data, and simulated data is always labelled as such.
+> **Status: all ten milestones are built and tested** (see [What is verified](#what-is-verified-and-what-is-not)).
+> Honest limits up front:
+> - The **attack classifier** (Random Forest) needs the CIC-IDS2017 dataset, which you download yourself. Until
+>   then, only the host baseline (Isolation Forest) produces detections.
+> - The **investigation writer is a mock** (fixed rules, not an AI model). It is labelled as such everywhere, and
+>   the grounding check applies to any future real model.
+> - **Real firewall blocks** need the VirtualBox lab and the agent running as Administrator. They have been tested
+>   with a fake firewall, not yet against the lab.
+>
+> XenoNet never shows fake data. Simulated and replayed data is labelled as such on every page and report.
 
 ## Architecture
 
@@ -76,7 +81,18 @@ Run services individually instead:
 | Backend | `npm run dev` (auto-restarts on change) |
 | Frontend | `npm run dev` |
 
-## Monitoring agent: modes
+## Quick start (simulation, no lab needed)
+
+1. Follow *First-time setup* above, then run `scripts\dev-start.ps1` and open http://localhost:5173.
+2. Create the admin account. Leave `XENONET_AGENT_MODE=simulation` and set `XENONET_SIM_ANOMALIES=false` for now.
+3. After ~15 minutes (≥ 100 one-minute windows), go to **Threat Detection → Train baseline** (source: simulation).
+4. Set `XENONET_SIM_ANOMALIES=true` and restart the agent. Every few minutes the simulator injects a port scan.
+5. Watch it become an **incident** (Incident Management). Open it, run **Investigate**, try **Contain…** (simulated:
+   the approval workflow runs, nothing is applied), and download its **Report**.
+
+See [`docs/demo.md`](docs/demo.md) for a full walkthrough.
+
+## Monitoring agent: modes (Milestone 2)
 
 Set `XENONET_AGENT_MODE` in `.env`, then restart the agent.
 
@@ -206,6 +222,81 @@ A detection is a model output for a person to review, not a confirmed attack.
 API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
 `/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
 
+## VirtualBox lab and cross-domain evaluation (Milestone 6)
+
+How well does a model trained on CIC-IDS2017 do on traffic **XenoNet** measures? `docs/lab.md` walks
+through one Ubuntu VM on the VirtualBox host-only network:
+
+1. `python -m xenonet_agent.lab run 192.168.56.101` runs labelled scenarios against the VM: normal web
+   and SSH use, port scan, failed SSH logins, HTTP flood. It records a header-only pcap and a manifest
+   saying when each ran.
+2. `python -m xenonet_agent.lab flows <pcap>` turns the capture into flows with the agent's own code.
+3. `python -m training.evaluate_lab --flows ... --manifest ...` scores them and reports recall per attack
+   family, benign false positives and the comparison with the CIC scores. The Threat Detection page shows it.
+
+Targets are limited in code to `XENONET_LAB_CIDRS` on an attached network (never this PC, no
+hostnames), with caps on ports, attempts, rate and duration.
+
+## Incidents (Milestone 7)
+
+Detections are grouped into **incidents**, one per acting host and attack, so one port scan becomes one
+incident with hundreds of detections, not hundreds of alerts. The rules (`backend/src/services/incidents.js`):
+
+1. **Actor:** the flow's source IP, or the host of a host anomaly. A detection joins an active incident about
+   that host (same data source) last active within `XENONET_INCIDENT_WINDOW_MINUTES` (default 60).
+2. **Target:** a host anomaly on a host that is a *target* of such an incident joins it (the scanned machine
+   suddenly receiving 200 connections). Host anomalies carry only counts, so for a flagged host that sent more
+   flows than it received, the hosts it contacted are looked up in the stored flows and become targets.
+3. Otherwise a new incident opens, linked to the host's previous incident if there is one.
+
+Simulation, replay and live data never mix. **Severity** starts at the highest detection severity. It goes up one
+level for ≥ 100 detections, ≥ 10 targets, or both models flagging the host, and one more for *progression*: a port scan
+followed by another attack type. It never goes above critical. Every reason is listed on the incident, and analysts can
+override it with a recorded reason.
+
+**Workflow** (analyst/admin; viewers read only): open → investigating → contained → resolved, or false positive.
+Resolving or marking a false positive needs a decision note. A false positive can suppress the same host's activity for
+up to 7 days, absorbing it quietly. Incidents can be assigned, annotated and merged. Every change is in the incident's
+timeline and the audit log, and is pushed live. Incidents are kept permanently; their counters outlive the
+30-day detections.
+
+API: `GET /api/incidents?status=active|all|…&severity=&source=&ip=&assigned=me|none` · `/incidents/summary` ·
+`/incidents/:id` · `PATCH /incidents/:id {status, note, suppressHours, assignedTo, severity, severityReason}` ·
+`POST /incidents/:id/notes` · `POST /incidents/:id/merge {from}`
+
+## AI investigation (Milestone 8)
+
+**AI Investigation** explains an incident from the evidence XenoNet stored. Open it from the sidebar, or use
+**Investigate** on an incident page.
+
+1. **Evidence** (`backend/src/services/investigations.js`): collected from stored data only. It covers the incident, its
+   detections per type (count, confidence, strongest signals, ports), the source's traffic during the incident (flows,
+   destinations, ports, failed-connection %), its one-minute activity windows, the hosts in the device inventory,
+   diagnostics already run, model status (trained? tested on this network?) and the data source. Each item gets an id
+   (E1, E2…). Every figure is computed here, so the writer never does arithmetic.
+2. **Report:** a summary, findings (facts), hypotheses (each with a likelihood and what would argue against it), next steps
+   and limitations. Each statement cites evidence ids, and clicking an id opens that evidence.
+3. **Grounding check** (`ai-engine/app/llm/grounding.py`): applied to every writer's output. It removes a statement that:
+   - cites nothing, or cites evidence that doesn't exist;
+   - contains a number or IP address not found in the evidence it cites;
+   - reports a test result ("is reachable", "port 22 is open") without citing a diagnostic that was actually run.
+
+   Proposed diagnostics may only target hosts in the evidence. What was removed, and why, is shown next to the report.
+4. **Next steps** can propose `ping`/`tcp` checks. They run only when an analyst clicks **Run**, through the normal
+   Diagnostics module: the same validation, rate limit and audit log. Only **live** incidents get them, because
+   simulated hosts don't exist and hosts in a replayed recording may not be on this network. Results become evidence in the next run
+   (**Run again with current evidence**). Every run is kept, so earlier reports stay reproducible.
+5. **Questions:** follow-up questions are answered only from that investigation's evidence and checked the same way.
+   An unsupported answer is withheld, not shown.
+
+**The writer is the mock provider**: fixed rules, not an AI model. It is labelled as such on every report and in the
+incident timeline. `XENONET_LLM_PROVIDER` set to anything else is reported as "not implemented" instead of being faked.
+A real model can be added later as another provider; the evidence, grounding check and UI stay the same.
+
+API: `GET /api/llm/status` · `GET /api/investigations` · `GET|POST /api/incidents/:id/investigations` ·
+`GET /api/investigations/:id` · `POST /api/investigations/:id/questions {question}` ·
+`POST /api/investigations/:id/steps/:n/run` (analyst/admin for POSTs)
+
 ## Automation and containment (Milestone 9)
 
 **Automation** (sidebar) has two parts.
@@ -244,99 +335,77 @@ API: `GET /api/automation/status` · `GET|POST /api/automation/rules` · `PUT|DE
 `GET /api/automation/runs` · `GET /api/actions?status=open|all|…&incident=` · `POST /api/incidents/:id/actions {ip,
 durationMinutes, reason}` · `POST /api/actions/:id/approve|reject|rollback {note}` (approve/reject: admin)
 
-## AI investigation (Milestone 8)
+## Reports (Milestone 10)
 
-**AI Investigation** explains an incident from the evidence XenoNet stored. Open it from the sidebar, or use
-**Investigate** on an incident page.
+**Reports** (sidebar) computes a security summary for the last 1, 7, 14 or 30 days, for all data sources or one:
+- incidents opened, active now and closed, and the median time to close;
+- incidents per day, and by severity and current status;
+- detections by type (flow classifier vs host baseline);
+- the most active source hosts;
+- containment requests and outcomes, rule runs, AI investigations and diagnostic results;
+- the state of the detection models.
 
-1. **Evidence** (`backend/src/services/investigations.js`): collected from stored data only. It covers the incident, its
-   detections per type (count, confidence, strongest signals, ports), the source's traffic during the incident (flows,
-   destinations, ports, failed-connection %), its one-minute activity windows, the hosts in the device inventory,
-   diagnostics already run, model status (trained? tested on this network?) and the data source. Each item gets an id
-   (E1, E2…). Every figure is computed here, so the writer never does arithmetic.
-2. **Report:** a summary, findings (facts), hypotheses (each with a likelihood and what would argue against it), next steps
-   and limitations. Each statement cites evidence ids, and clicking an id opens that evidence.
-3. **Grounding check** (`ai-engine/app/llm/grounding.py`): applied to every writer's output. It removes a statement that:
-   - cites nothing, or cites evidence that doesn't exist;
-   - contains a number or IP address not found in the evidence it cites;
-   - reports a test result ("is reachable", "port 22 is open") without citing a diagnostic that was actually run.
+If any simulated data is included, the page and the export say so. Every chart has a table view.
 
-   Proposed diagnostics may only target hosts in the evidence. What was removed, and why, is shown next to the report.
-4. **Next steps** can propose `ping`/`tcp` checks. They run only when an analyst clicks **Run**, through the normal
-   Diagnostics module: the same validation, rate limit and audit log. Only **live** incidents get them, because
-   simulated hosts don't exist and hosts in a replayed recording may not be on this network. Results become evidence in the next run
-   (**Run again with current evidence**). Every run is kept, so earlier reports stay reproducible.
-5. **Questions:** follow-up questions are answered only from that investigation's evidence and checked the same way.
-   An unsupported answer is withheld, not shown.
+**Incident reports** contain everything about one incident: the decision, hosts, detections, latest AI investigation
+(with its evidence ids), containment, rule runs, the timeline and the audit-log entries. They are available as
+**Markdown** or as a print view (**Print / Save as PDF**, from the incident page's *Report* link or the Reports page).
+Markdown exports are recorded in the audit log.
 
-**The writer is the mock provider**: fixed rules, not an AI model. It is labelled as such on every report and in the
-incident timeline. `XENONET_LLM_PROVIDER` set to anything else is reported as "not implemented" instead of being faked.
-A real model can be added later as another provider; the evidence, grounding check and UI stay the same.
+API: `GET /api/reports/summary?days=1..30&source=&tz=<minutes>&format=json|md` ·
+`GET /api/reports/incidents/:id?format=json|md`
 
-API: `GET /api/llm/status` · `GET /api/investigations` · `GET|POST /api/incidents/:id/investigations` ·
-`GET /api/investigations/:id` · `POST /api/investigations/:id/questions {question}` ·
-`POST /api/investigations/:id/steps/:n/run` (analyst/admin for POSTs)
+## What is verified, and what is not
 
-## Incidents (Milestone 7)
-
-Detections are grouped into **incidents**, one per acting host and attack, so one port scan becomes one
-incident with hundreds of detections, not hundreds of alerts. The rules (`backend/src/services/incidents.js`):
-
-1. **Actor:** the flow's source IP, or the host of a host anomaly. A detection joins an active incident about
-   that host (same data source) last active within `XENONET_INCIDENT_WINDOW_MINUTES` (default 60).
-2. **Target:** a host anomaly on a host that is a *target* of such an incident joins it (the scanned machine
-   suddenly receiving 200 connections). Host anomalies carry only counts, so for a flagged host that sent more
-   flows than it received, the hosts it contacted are looked up in the stored flows and become targets.
-3. Otherwise a new incident opens, linked to the host's previous incident if there is one.
-
-Simulation, replay and live data never mix. **Severity** starts at the highest detection severity. It goes up one
-level for ≥ 100 detections, ≥ 10 targets, or both models flagging the host, and one more for *progression*: a port scan
-followed by another attack type. It never goes above critical. Every reason is listed on the incident, and analysts can
-override it with a recorded reason.
-
-**Workflow** (analyst/admin; viewers read only): open → investigating → contained → resolved, or false positive.
-Resolving or marking a false positive needs a decision note. A false positive can suppress the same host's activity for
-up to 7 days, absorbing it quietly. Incidents can be assigned, annotated and merged. Every change is in the incident's
-timeline and the audit log, and is pushed live. Incidents are kept permanently; their counters outlive the
-30-day detections.
-
-API: `GET /api/incidents?status=active|all|…&severity=&source=&ip=&assigned=me|none` · `/incidents/summary` ·
-`/incidents/:id` · `PATCH /incidents/:id {status, note, suppressHours, assignedTo, severity, severityReason}` ·
-`POST /incidents/:id/notes` · `POST /incidents/:id/merge {from}`
-
-## VirtualBox lab and cross-domain evaluation (Milestone 6)
-
-How well does a model trained on CIC-IDS2017 do on traffic **XenoNet** measures? `docs/lab.md` walks
-through one Ubuntu VM on the VirtualBox host-only network:
-
-1. `python -m xenonet_agent.lab run 192.168.56.101` runs labelled scenarios against the VM: normal web
-   and SSH use, port scan, failed SSH logins, HTTP flood. It records a header-only pcap and a manifest
-   saying when each ran.
-2. `python -m xenonet_agent.lab flows <pcap>` turns the capture into flows with the agent's own code.
-3. `python -m training.evaluate_lab --flows ... --manifest ...` scores them and reports recall per attack
-   family, benign false positives and the comparison with the CIC scores. The Threat Detection page shows it.
-
-Targets are limited in code to `XENONET_LAB_CIDRS` on an attached network (never this PC, no
-hostnames), with caps on ports, attempts, rate and duration.
+| Area | Verified with real services | Covered by automated tests only / not yet |
+|---|---|---|
+| Capture & flows | simulation; live capture on this PC's Wi-Fi (its own traffic) | pcap replay (automated tests with generated captures) |
+| Diagnostics & discovery | all seven diagnostics, passive discovery (`arp -a`) and gateway/1.1.1.1 probes on this PC's Wi-Fi | ARP sweep of the lab subnet (needs the lab) |
+| Host baseline (Isolation Forest) | trained on simulated traffic; detects the injected scans | live-traffic baseline on your network |
+| Flow classifier (Random Forest) | — | training/inference pipeline (synthetic data); **needs CIC-IDS2017** |
+| Lab scenarios & cross-domain evaluation | guard refuses non-lab targets | full run (needs VirtualBox VM + trained RF) |
+| Incidents | correlation, severity, workflow, merge (simulation) | escalation by attack *types* (needs the RF) |
+| AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
+| Containment & rules | rule → request → approval → expiry/lift (simulated) | **real Windows Firewall blocks** (fake firewall; needs lab + elevated agent) |
+| Reports | summary and incident reports, Markdown and print | — |
 
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 65 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment (fake AI engine and agent)
+cd backend; npm test                                   # 69 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
 cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 93 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall)
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
 
-## Security model (so far)
+## Security model
 
-- Passwords hashed with bcrypt (12 rounds); generic login errors; login rate-limited (10 / 15 min / IP).
-- Session = JWT in an **httpOnly, SameSite=Strict** cookie (not readable by page JavaScript).
-- Roles: `viewer` < `analyst` < `admin`. Admins cannot demote/disable themselves; the last admin can't be removed.
-- Append-only audit log (model blocks updates/deletes; no API to modify it).
-- Anonymous `/api/health` reveals only up/down per service.
-- Agent control API: localhost only, token-protected, fixed actions, no command execution.
+Details and the threat model are in [`docs/security.md`](docs/security.md). In short:
+
+- **Accounts:** passwords are hashed with bcrypt (12 rounds), login errors are generic, and logins are rate-limited
+  (10 per 15 min per IP).
+- **Sessions:** a JWT in an **httpOnly, SameSite=Strict** cookie. Roles are `viewer` < `analyst` < `admin`, and the
+  last admin can't be removed or demoted.
+- **Audit log:** append-only. It records logins, user changes, diagnostics, baseline training, incident changes,
+  investigations, rule changes and runs, every containment step, and report exports.
+- **Internal services** (AI engine, agent) listen on `127.0.0.1` only and need `XENONET_INTERNAL_TOKEN`. The agent
+  exposes a **fixed list of actions**. There is no command execution anywhere; `netsh` and `ping` get fixed
+  argument lists with no shell.
+- **Network-changing actions:** only one exists, blocking a lab host. It requires admin approval, only accepts
+  addresses inside `XENONET_LAB_CIDRS` (never this PC or the gateway), is time-limited and expires twice (backend
+  and agent), is reconciled every minute, and is audited.
+- **Lab tools** (ARP sweep, attack scenarios) only accept lab addresses and have hard caps.
+- **Privacy:** packet payloads are never stored. Flows keep metadata only, and lab recordings keep headers only.
+  Flows are kept 7 days, detections 30 days.
+- **AI output** must cite stored evidence. Numbers, addresses and test results not found in that evidence are removed.
+
+## Documentation
+
+- [`docs/architecture.md`](docs/architecture.md): services, data flow, collections, and how a packet becomes a report
+- [`docs/security.md`](docs/security.md): threat model and every safety control
+- [`docs/demo.md`](docs/demo.md): step-by-step demo in simulation mode
+- [`docs/lab.md`](docs/lab.md): VirtualBox lab, attack scenarios and cross-domain evaluation
 
 ## Roadmap
 
@@ -350,8 +419,8 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
 | M7 | Incident correlation | ✅ |
 | M8 | AI investigation (mock provider first, grounded citations) | ✅ |
-| M9 | Automation: approvals, guarded expiring restrictions, verification | ✅ |
-| M10 | Reports, tests, documentation, demo | |
+| M9 | Automation: rules, approvals, guarded expiring lab blocks | ✅ (real blocks need the lab) |
+| M10 | Reports, documentation, demo walkthrough | ✅ |
 
 ## Credits
 

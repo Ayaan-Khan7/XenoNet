@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  IconArrowLeft, IconGitMerge, IconLock, IconMessage, IconScale, IconSparkles, IconUserCheck,
+  IconArrowLeft, IconFileText, IconGitMerge, IconLock, IconMessage, IconScale, IconSparkles, IconUserCheck,
 } from '@tabler/icons-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -302,7 +302,10 @@ export default function IncidentDetail() {
 
   return (
     <>
-      <Link to="/incidents" className="mb-3 inline-flex items-center gap-1 text-sm text-dark-1 hover:text-white"><IconArrowLeft size={15} /> Incidents</Link>
+      <div className="mb-3 flex items-center justify-between">
+        <Link to="/incidents" className="inline-flex items-center gap-1 text-sm text-dark-1 hover:text-white"><IconArrowLeft size={15} /> Incidents</Link>
+        <Link to={`/reports/incidents/${id}`} className="inline-flex items-center gap-1 text-sm text-dark-1 hover:text-white"><IconFileText size={15} /> Report</Link>
+      </div>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
