@@ -21,7 +21,7 @@ export const NAV_ITEMS = [
   { path: '/devices', label: 'Device Inventory', icon: IconDevicesPc },
   { path: '/threats', label: 'Threat Detection', icon: IconShieldFilled },
   { path: '/incidents', label: 'Incident Management', icon: IconAlertTriangleFilled },
-  { path: '/investigate', label: 'AI Investigation', icon: IconSparkles, milestone: 8,
+  { path: '/investigate', label: 'AI Investigation', icon: IconSparkles,
     summary: 'Evidence-grounded LLM investigation that separates facts from hypotheses.' },
   { path: '/diagnostics', label: 'Network Diagnostics', icon: IconStethoscope },
   { path: '/automation', label: 'Automation Rules', icon: IconBoltFilled, milestone: 9,

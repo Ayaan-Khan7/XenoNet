@@ -206,6 +206,39 @@ A detection is a model output for a person to review, not a confirmed attack.
 API: `GET /api/detections?minutes=&kind=&label=&severity=&source=&ip=` · `/detections/summary` ·
 `/detections/:id` (with evidence) · `GET /api/ml/status` · `POST /api/ml/baseline {source,hours}` (admin)
 
+## AI investigation (Milestone 8)
+
+**AI Investigation** explains an incident from the evidence XenoNet stored. Open it from the sidebar, or use
+**Investigate** on an incident page.
+
+1. **Evidence** (`backend/src/services/investigations.js`): collected from stored data only. It covers the incident, its
+   detections per type (count, confidence, strongest signals, ports), the source's traffic during the incident (flows,
+   destinations, ports, failed-connection %), its one-minute activity windows, the hosts in the device inventory,
+   diagnostics already run, model status (trained? tested on this network?) and the data source. Each item gets an id
+   (E1, E2…). Every figure is computed here, so the writer never does arithmetic.
+2. **Report:** a summary, findings (facts), hypotheses (each with a likelihood and what would argue against it), next steps
+   and limitations. Each statement cites evidence ids, and clicking an id opens that evidence.
+3. **Grounding check** (`ai-engine/app/llm/grounding.py`): applied to every writer's output. It removes a statement that:
+   - cites nothing, or cites evidence that doesn't exist;
+   - contains a number or IP address not found in the evidence it cites;
+   - reports a test result ("is reachable", "port 22 is open") without citing a diagnostic that was actually run.
+
+   Proposed diagnostics may only target hosts in the evidence. What was removed, and why, is shown next to the report.
+4. **Next steps** can propose `ping`/`tcp` checks. They run only when an analyst clicks **Run**, through the normal
+   Diagnostics module: the same validation, rate limit and audit log. Only **live** incidents get them, because
+   simulated hosts don't exist and hosts in a replayed recording may not be on this network. Results become evidence in the next run
+   (**Run again with current evidence**). Every run is kept, so earlier reports stay reproducible.
+5. **Questions:** follow-up questions are answered only from that investigation's evidence and checked the same way.
+   An unsupported answer is withheld, not shown.
+
+**The writer is the mock provider**: fixed rules, not an AI model. It is labelled as such on every report and in the
+incident timeline. `XENONET_LLM_PROVIDER` set to anything else is reported as "not implemented" instead of being faked.
+A real model can be added later as another provider; the evidence, grounding check and UI stay the same.
+
+API: `GET /api/llm/status` · `GET /api/investigations` · `GET|POST /api/incidents/:id/investigations` ·
+`GET /api/investigations/:id` · `POST /api/investigations/:id/questions {question}` ·
+`POST /api/investigations/:id/steps/:n/run` (analyst/admin for POSTs)
+
 ## Incidents (Milestone 7)
 
 Detections are grouped into **incidents**, one per acting host and attack, so one port scan becomes one
@@ -251,8 +284,8 @@ hostnames), with caps on ports, attempts, rate and duration.
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 52 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents (fake AI engine)
-cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 14 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation
+cd backend; npm test                                   # 58 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations (fake AI engine)
+cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
 cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 80 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture
 ```
 
@@ -278,7 +311,7 @@ Quick manual check: `curl http://localhost:5000/api/health` → every service `"
 | M5 | ML: CIC-IDS2017 Random Forest + baseline Isolation Forest | ✅ (RF awaits the dataset) |
 | M6 | VirtualBox lab scenarios + cross-domain evaluation | ✅ tooling (run needs your VM + trained model) |
 | M7 | Incident correlation | ✅ |
-| M8 | AI investigation (mock provider first, grounded citations) | |
+| M8 | AI investigation (mock provider first, grounded citations) | ✅ |
 | M9 | Automation: approvals, guarded expiring restrictions, verification | |
 | M10 | Reports, tests, documentation, demo | |
 

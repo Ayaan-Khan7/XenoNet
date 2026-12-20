@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  IconArrowLeft, IconGitMerge, IconMessage, IconScale, IconUserCheck,
+  IconArrowLeft, IconGitMerge, IconMessage, IconScale, IconSparkles, IconUserCheck,
 } from '@tabler/icons-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -18,6 +18,7 @@ import { Table } from '../components/ui/Table.jsx';
 import { formatDateTime, formatNumber, timeAgo } from '../utils/format.js';
 import { STATUS_LABEL, StatusBadge } from './Incidents.jsx';
 import { DetectionDetail, LABEL_HELP } from './ThreatDetection.jsx';
+import { useInvestigate } from './Investigate.jsx';
 
 // "1-200, 443, 8080" from a list of ports
 export function portRanges(ports) {
@@ -203,8 +204,13 @@ export default function IncidentDetail() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [detection, setDetection] = useState(null);
+  const [investigations, setInvestigations] = useState([]);
+  const { run: investigate, busy: investigating, error: investigateError } = useInvestigate();
 
-  const load = useCallback(() => api(`/incidents/${id}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message)), [id]);
+  const load = useCallback(() => {
+    api(`/incidents/${id}/investigations`).then((r) => setInvestigations(r.items)).catch(() => {});
+    return api(`/incidents/${id}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message));
+  }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (canAct) api('/incidents/assignable-users').then((r) => setUsers(r.users)).catch(() => {}); }, [canAct]);
   useSocketEvent('incidents:changed', (p) => { if (p?.incidents?.some((i) => String(i.id) === id)) load(); });
@@ -297,6 +303,27 @@ export default function IncidentDetail() {
             <Button size="sm" variant="subtle" leftIcon={IconGitMerge} onClick={() => setMergeOpen(true)}>Merge…</Button>
           </div>
           {actionError && <div className="mt-3"><Alert type="error">{actionError}</Alert></div>}
+        </Card>
+      )}
+
+      {(canAct || investigations.length > 0) && (
+        <Card className="mb-4 !p-3.5">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <IconSparkles size={18} className="text-brand-5" />
+            <span className="font-semibold">AI investigation</span>
+            {investigations[0] ? (
+              <span className="text-dark-2">
+                Latest: <Link className="text-brand-4 hover:underline" to={`/investigate/${investigations[0].id}`}>{timeAgo(investigations[0].createdAt)} by {investigations[0].createdBy?.name}</Link>
+                {investigations.length > 1 && ` · ${investigations.length} runs`}
+              </span>
+            ) : <span className="text-dark-2">Explain this incident from its evidence: facts, hypotheses and checks to run.</span>}
+            {canAct && !merged && (
+              <Button size="sm" variant="light" leftIcon={IconSparkles} loading={investigating === id} onClick={() => investigate(id)} className="ml-auto">
+                {investigations.length ? 'Investigate again' : 'Investigate'}
+              </Button>
+            )}
+          </div>
+          {investigateError && <div className="mt-3"><Alert type="error">{investigateError}</Alert></div>}
         </Card>
       )}
 

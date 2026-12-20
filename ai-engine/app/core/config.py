@@ -18,5 +18,11 @@ class Settings(BaseSettings):
     reports_dir: Path = SERVICE_DIR / "reports"
     feature_spec_path: Path = ROOT_DIR / "shared" / "feature_spec.json"
 
+    # ── investigation language model (Milestone 8) ──
+    # Only "mock" is implemented: a deterministic, rule-based writer (no AI model).
+    # Any other value is reported as not implemented instead of failing silently.
+    llm_provider: str = Field("mock", alias="XENONET_LLM_PROVIDER")
+    llm_model: str = Field("", alias="XENONET_LLM_MODEL")
+
 
 settings = Settings()

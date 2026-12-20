@@ -9,6 +9,7 @@ import * as devices from '../controllers/devicesController.js';
 import * as live from '../controllers/liveController.js';
 import * as detections from '../controllers/detectionsController.js';
 import * as incidents from '../controllers/incidentsController.js';
+import * as investigations from '../controllers/investigationsController.js';
 import * as diagnostics from '../controllers/diagnosticsController.js';
 import { validate } from '../middleware/validate.js';
 import { getSystemHealth } from '../services/health.js';
@@ -108,6 +109,15 @@ api.get('/incidents/:id', requireAuth, validate({ params: incidents.idParam }), 
 api.patch('/incidents/:id', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.updateBody }), incidents.update);
 api.post('/incidents/:id/notes', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.noteBody }), incidents.addNote);
 api.post('/incidents/:id/merge', requireAuth, requireRole('analyst'), validate({ params: incidents.idParam, body: incidents.mergeBody }), incidents.merge);
+
+// AI investigation (Milestone 8)
+api.get('/llm/status', requireAuth, investigations.llmStatus);
+api.get('/incidents/:id/investigations', requireAuth, validate({ params: investigations.idParam }), investigations.listForIncident);
+api.post('/incidents/:id/investigations', requireAuth, requireRole('analyst'), validate({ params: investigations.idParam }), investigations.create);
+api.get('/investigations', requireAuth, validate({ query: investigations.recentQuery }), investigations.listRecent);
+api.get('/investigations/:id', requireAuth, validate({ params: investigations.idParam }), investigations.detail);
+api.post('/investigations/:id/questions', requireAuth, requireRole('analyst'), validate({ params: investigations.idParam, body: investigations.questionBody }), investigations.ask);
+api.post('/investigations/:id/steps/:step/run', requireAuth, requireRole('analyst'), diagLimiter, validate({ params: investigations.stepParams }), investigations.runStep);
 
 // ── Audit log (admin only, read-only) ──
 api.get('/audit', requireAuth, requireRole('admin'), validate({ query: auditCtl.listAuditSchema }), auditCtl.listAudit);
