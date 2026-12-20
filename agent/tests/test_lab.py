@@ -12,7 +12,7 @@ from xenonet_agent.lab import runner
 from xenonet_agent.lab.guard import LIMITS, LabTargetRejected, check_lab_target, parse_ports
 from xenonet_agent.lab.offline import pcap_to_records, write_jsonl
 from xenonet_agent.lab.recorder import strip_payload
-from xenonet_agent.lab.scenarios import SCENARIOS, LabOptions, http_flood, portscan, ssh_bruteforce
+from xenonet_agent.lab.scenarios import SCENARIOS, LabOptions, http_flood, portscan, ssh_bruteforce, normal_ssh
 
 LAB = [ipaddress.ip_network("192.168.56.0/24")]
 ATTACHED = [
@@ -101,6 +101,19 @@ def test_ssh_bruteforce_counts_failures_and_never_has_the_password():
     o = LabOptions(ssh_port=srv.getsockname()[1], ssh_attempts=3, ssh_password="the-real-one")
     r = ssh_bruteforce("127.0.0.1", o, threading.Event())
     assert r["attempts"] == 3 and r["connectionErrors"] == 3 and r["unexpectedSuccess"] == 0
+    srv.close()
+
+
+def test_normal_ssh_needs_a_key_or_password():
+    r = normal_ssh("127.0.0.1", LabOptions(), threading.Event())
+    assert "skipped" in r and "XENONET_LAB_SSH_KEY" in r["skipped"]
+
+
+def test_normal_ssh_uses_the_key_when_given():
+    srv = _listener()  # no SSH server there: the session fails, but it is attempted with the key
+    o = LabOptions(ssh_port=srv.getsockname()[1], ssh_key="does-not-matter", normal_seconds=0.5)
+    r = normal_ssh("127.0.0.1", o, threading.Event())
+    assert "skipped" not in r and r["errors"] >= 1 and r["sessions"] == 0
     srv.close()
 
 

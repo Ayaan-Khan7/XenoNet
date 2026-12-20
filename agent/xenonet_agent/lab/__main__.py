@@ -9,6 +9,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -65,13 +66,19 @@ def main(argv: list[str] | None = None) -> int:
         except LabTargetRejected as exc:
             print(f"REJECTED: {exc}")
             return 2
-        opts = LabOptions(ssh_user=a.ssh_user, ssh_password=settings.lab_ssh_password.get_secret_value(),
+        key = settings.lab_ssh_key
+        if key and not os.path.isabs(key):
+            key = str(ROOT_DIR / key)
+        if key and not os.path.isfile(key):
+            print(f"Note: XENONET_LAB_SSH_KEY points to {key}, which does not exist; it is ignored.")
+            key = ""
+        opts = LabOptions(ssh_user=a.ssh_user, ssh_password=settings.lab_ssh_password.get_secret_value(), ssh_key=key,
                           normal_seconds=a.normal_seconds, scan_ports=a.scan_ports, ssh_attempts=a.ssh_attempts,
                           flood_seconds=a.flood_seconds, flood_rate=a.flood_rate)
         print(f"Lab target {info['target']} ({info['network']}, interface '{info['iface']}')")
         print("Plan: " + " -> ".join(f"{n} [{SCENARIOS[n].label}]" for n in plan if n in SCENARIOS))
-        if not opts.ssh_password and "normal_ssh" in plan:
-            print("Note: XENONET_LAB_SSH_PASSWORD is not set in .env, so the normal_ssh phase will be skipped.")
+        if not (opts.ssh_key or opts.ssh_password) and "normal_ssh" in plan:
+            print("Note: neither XENONET_LAB_SSH_KEY nor XENONET_LAB_SSH_PASSWORD is set in .env, so the normal_ssh phase will be skipped.")
         print(f"Limits: <= {LIMITS['max_ports']} ports, <= {LIMITS['max_ssh_attempts']} SSH attempts, "
               f"HTTP flood <= {LIMITS['max_flood_seconds']} s at <= {LIMITS['max_flood_rate']} req/s")
         if not a.yes and input("This sends test attack traffic to the lab VM above. Continue? [y/N] ").strip().lower() != "y":

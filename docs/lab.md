@@ -49,6 +49,15 @@ Download **Ubuntu Server 24.04 LTS** (https://ubuntu.com/download/server), then 
 | Adapter 1 | **NAT**: internet access for installing packages |
 | Adapter 2 | **Host-only Adapter**: *VirtualBox Host-Only Ethernet Adapter* |
 
+> **If the installer stops at "Begin: Loading essential drivers…"**: Windows' own hypervisor is holding
+> VT-x (Core Isolation / Memory Integrity, WSL2 or Hyper-V), so VirtualBox runs in its slower Hyper-V mode
+> (the VM log says `Attempting fall back to NEM: VT-x is not available`). Power the VM off, set it to
+> **1 CPU** (`VBoxManage modifyvm xenonet-lab --cpus 1`) and start it again. Booting and installing
+> are slow in this mode but work. If the kernel then panics with *"IO-APIC + timer doesn't work"*, add the
+> kernel option `no_timer_check` (at the installer's boot menu press `e`, append it to the `linux` line,
+> then Ctrl+X; after installing, add it to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub` and run
+> `sudo update-grub`).
+
 During the Ubuntu install, tick **Install OpenSSH server**. After the first boot, log in and run
 `ip -4 addr` to find the VM's `192.168.56.x` address (usually `192.168.56.101`). If adapter 2 has no
 address, run `sudo dhclient` or check that the adapter is attached.
@@ -70,6 +79,17 @@ printed lines to `xenonet\.env`:
 XENONET_LAB_SSH_USER=labuser
 XENONET_LAB_SSH_PASSWORD=<printed password>   # lab-only test value
 ```
+
+**Key instead of password (preferred).** Create a lab-only key (`ssh-keygen -t ed25519 -N "" -f
+agent\state\lab_ssh\id_ed25519`; `agent/state/` is git-ignored) and run the script with
+`LAB_SSH_PUBKEY="<contents of id_ed25519.pub>"`. labuser then accepts that key, its random password is
+never shown (failed-login attempts still fail realistically), and `.env` gets
+`XENONET_LAB_SSH_KEY=agent/state/lab_ssh/id_ed25519` instead of a password.
+
+The same thing can be done with no manual steps at all: VirtualBox's unattended install
+(`VBoxManage unattended install … --script-template <file>`) with an autoinstall template that adds
+`ssh: {install-server: true, authorized-keys: [<public key>]}` and, under `user-data:`, writes
+`setup-target.sh` with `write_files` and runs it with `runcmd` on first boot.
 
 ## 4. Check and run (Windows)
 

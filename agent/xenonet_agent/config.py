@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     #    `python -m xenonet_agent.lab` for the legitimate-SSH and failed-login scenarios ──
     lab_ssh_user: str = Field("labuser", alias="XENONET_LAB_SSH_USER")
     lab_ssh_password: SecretStr = Field(SecretStr(""), alias="XENONET_LAB_SSH_PASSWORD")
+    lab_ssh_key: str = Field("", alias="XENONET_LAB_SSH_KEY")  # private-key file for the lab account
 
     # ── discovery & probes (Milestone 3) ──
     discovery_enabled: bool = Field(True, alias="XENONET_DISCOVERY_ENABLED")  # passive ARP-table reading

@@ -31,6 +31,7 @@ class LabOptions:
     ssh_port: int = 22
     ssh_user: str = "labuser"
     ssh_password: str = ""          # the lab account's real password (normal_ssh only)
+    ssh_key: str = ""               # or a private-key file for the lab account (preferred)
     normal_seconds: float = 120
     scan_ports: str = "1-1024"
     ssh_attempts: int = 40
@@ -90,16 +91,17 @@ def normal_web(target: str, o: LabOptions, stop: threading.Event) -> dict:
 
 
 def normal_ssh(target: str, o: LabOptions, stop: threading.Event) -> dict:
-    if not o.ssh_password:
-        return {"skipped": "XENONET_LAB_SSH_PASSWORD is not set, so no legitimate SSH sessions were made"}
+    if not (o.ssh_key or o.ssh_password):
+        return {"skipped": "neither XENONET_LAB_SSH_KEY nor XENONET_LAB_SSH_PASSWORD is set, so no legitimate SSH sessions were made"}
+    auth = {"key_filename": o.ssh_key} if o.ssh_key else {"password": o.ssh_password}
     paramiko, _ = _ssh_client()
     sessions = errors = 0
     end = time.time() + min(o.normal_seconds, LIMITS["max_normal_seconds"])
     while time.time() < end and not stop.is_set():
         _, client = _ssh_client()
         try:
-            client.connect(target, port=o.ssh_port, username=o.ssh_user, password=o.ssh_password,
-                           timeout=10, allow_agent=False, look_for_keys=False)
+            client.connect(target, port=o.ssh_port, username=o.ssh_user, timeout=10,
+                           allow_agent=False, look_for_keys=False, **auth)
             for cmd in o.rng.sample(["uptime", "ls -la", "df -h", "whoami", "cat /etc/os-release", "free -m"], 3):
                 _, out, _ = client.exec_command(cmd, timeout=10)
                 out.read()

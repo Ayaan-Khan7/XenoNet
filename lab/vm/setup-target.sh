@@ -6,8 +6,10 @@
 # What it does (and nothing else):
 #   * installs nginx (web server for the normal-browsing and HTTP-flood scenarios)
 #     and openssh-server (for the SSH scenarios), with a few small web pages;
-#   * creates the account "labuser" with a RANDOM password, printed at the end
-#     (put it in XenoNet's .env as XENONET_LAB_SSH_PASSWORD – it is a lab-only test value);
+#   * creates the account "labuser" with a RANDOM password. With LAB_SSH_PUBKEY set
+#     (an SSH public key), that key is allowed for labuser and the password is never
+#     shown (set XENONET_LAB_SSH_KEY in .env); otherwise the password is printed at the
+#     end (put it in .env as XENONET_LAB_SSH_PASSWORD – it is a lab-only test value);
 #   * allows SSH password login ONLY for labuser and ONLY from the host-only
 #     network 192.168.56.0/24; every other account keeps its normal settings.
 # It does not install fail2ban or similar tools, because they would block the
@@ -16,6 +18,7 @@ set -euo pipefail
 
 LAB_NET="${LAB_NET:-192.168.56.0/24}"
 LAB_USER="${LAB_USER:-labuser}"
+LAB_SSH_PUBKEY="${LAB_SSH_PUBKEY:-}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Please run with sudo: sudo bash $0" >&2
@@ -50,6 +53,12 @@ if ! id "$LAB_USER" >/dev/null 2>&1; then
 fi
 PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
 echo "$LAB_USER:$PASS" | chpasswd
+if [ -n "$LAB_SSH_PUBKEY" ]; then
+  install -d -m 700 -o "$LAB_USER" -g "$LAB_USER" "/home/$LAB_USER/.ssh"
+  printf '%s\n' "$LAB_SSH_PUBKEY" > "/home/$LAB_USER/.ssh/authorized_keys"
+  chown "$LAB_USER:$LAB_USER" "/home/$LAB_USER/.ssh/authorized_keys"
+  chmod 600 "/home/$LAB_USER/.ssh/authorized_keys"
+fi
 
 echo "==> SSH: password login only for $LAB_USER from $LAB_NET"
 # sshd reads sshd_config.d/*.conf in name order and the FIRST value wins, so this
@@ -59,6 +68,7 @@ cat > /etc/ssh/sshd_config.d/10-xenonet-lab.conf <<EOF
 Match User $LAB_USER Address $LAB_NET
     PasswordAuthentication yes
 EOF
+mkdir -p /run/sshd   # missing on a fresh boot when ssh is socket-activated; sshd -t needs it
 sshd -t
 systemctl restart ssh 2>/dev/null || systemctl restart sshd
 
@@ -73,8 +83,14 @@ echo
 echo "Done."
 echo "  Lab VM address (host-only): ${IP:-not found – is adapter 2 attached to the host-only network?}"
 echo "  Lab account               : $LAB_USER"
-echo "  Lab account password      : $PASS"
-echo
-echo "On Windows, add to xenonet\\.env (lab-only test values):"
-echo "  XENONET_LAB_SSH_USER=$LAB_USER"
-echo "  XENONET_LAB_SSH_PASSWORD=$PASS"
+if [ -n "$LAB_SSH_PUBKEY" ]; then
+  echo "  Login                     : the SSH key you provided (password not shown)"
+  echo
+  echo "On Windows, add to xenonet\\.env:  XENONET_LAB_SSH_USER=$LAB_USER  and  XENONET_LAB_SSH_KEY=<private key file>"
+else
+  echo "  Lab account password      : $PASS"
+  echo
+  echo "On Windows, add to xenonet\\.env (lab-only test values):"
+  echo "  XENONET_LAB_SSH_USER=$LAB_USER"
+  echo "  XENONET_LAB_SSH_PASSWORD=$PASS"
+fi

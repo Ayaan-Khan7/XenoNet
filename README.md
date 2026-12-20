@@ -374,7 +374,7 @@ API: `GET /api/reports/summary?days=1..30&source=&tz=<minutes>&format=json|md` Â
 ```powershell
 cd backend; npm test                                   # 69 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 93 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall)
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 95 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall), lab SSH key login
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` â†’ every service `"up"`.
