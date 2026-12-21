@@ -30,14 +30,27 @@ export const loginSchema = z.object({
 
 export const hashPassword = (pw) => bcrypt.hash(pw, BCRYPT_ROUNDS);
 
+// The first admin can only be created from this PC itself: a direct loopback connection
+// with no proxy headers. Through a tunnel (Cloudflare, Tailscale) or any reverse proxy the
+// connection is also loopback, but the proxy adds these headers, so setup is refused there.
+const PROXY_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip', 'cf-ray', 'via'];
+export function isDirectLocal(req) {
+  const addr = req.socket?.remoteAddress ?? '';
+  const loopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  return loopback && !PROXY_HEADERS.some((h) => req.headers[h] !== undefined);
+}
+
 // GET /api/auth/setup-status – does the system still need its first admin?
-export async function setupStatus(_req, res) {
+export async function setupStatus(req, res) {
   const count = await User.estimatedDocumentCount();
-  res.json({ needsSetup: count === 0 });
+  res.json({ needsSetup: count === 0, setupAllowedHere: isDirectLocal(req) });
 }
 
 // POST /api/auth/setup – create the very first admin. Disabled once any user exists.
 export async function setup(req, res) {
+  if (!isDirectLocal(req)) {
+    throw new HttpError(403, 'The first admin account can only be created on the XenoNet PC itself (http://localhost:5000)');
+  }
   if ((await User.countDocuments()) > 0) throw new HttpError(403, 'Setup already completed');
   const { name, email, password } = req.valid.body;
   const user = await User.create({ name, email, passwordHash: await hashPassword(password), role: 'admin' });

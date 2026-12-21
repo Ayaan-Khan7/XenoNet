@@ -64,7 +64,7 @@ export function LoginPage() {
 }
 
 export function SetupPage() {
-  const { setup } = useAuth();
+  const { setup, setupAllowedHere } = useAuth();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
@@ -86,6 +86,17 @@ export function SetupPage() {
       setBusy(false);
     }
   };
+
+  if (!setupAllowedHere) {
+    return (
+      <AuthFrame title="XenoNet is not set up yet" subtitle="No accounts exist yet.">
+        <Alert type="info">
+          For safety, the first administrator account can only be created on the XenoNet PC itself. Open
+          http://localhost:5000 on that PC to create it, then sign in here.
+        </Alert>
+      </AuthFrame>
+    );
+  }
 
   return (
     <AuthFrame title="Welcome to XenoNet" subtitle="Create the administrator account. This screen is shown only once.">

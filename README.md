@@ -402,12 +402,12 @@ a single small run is not a benchmark, but it is a clear warning.
 | AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
 | Containment & rules | rule → request → approval → expiry/lift (simulated); **real Windows Firewall block of the lab VM** via the elevated agent (applied, VM unreachable, auto-removed on expiry) | the whole chain from a *live* incident to a real block in one run |
 | Reports | summary and incident reports, Markdown and print | — |
-| Production deployment | `start.ps1` / `stop.ps1` run end to end; built site served at :5000, Secure cookie login and live updates in Chrome, agent stopped through `/shutdown`; auto-start task (agent elevated, no prompt; `stop.ps1` elevates once) | tunnel access |
+| Production deployment | `start.ps1` / `stop.ps1` run end to end; built site served at :5000, Secure cookie login and live updates in Chrome, agent stopped through `/shutdown`; auto-start task (agent elevated, no prompt; `stop.ps1` elevates once) Cloudflare quick tunnel (`scripts\tunnel.ps1`): site over HTTPS from the internet, login required, first-admin setup refused through it | login through a tunnel (left to the owner); named tunnel with own domain |
 
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 75 tests: auth/RBAC/audit, production serving + secret checks, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
+cd backend; npm test                                   # 76 tests: auth/RBAC/audit, local-only first-admin setup, production serving + secret checks, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
 cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 98 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall), lab SSH key login, shutdown endpoint
 ```

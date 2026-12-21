@@ -9,6 +9,7 @@ const RANK = { viewer: 0, analyst: 1, admin: 2 };
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading');
+  const [setupAllowedHere, setSetupAllowedHere] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
@@ -19,7 +20,8 @@ export function AuthProvider({ children }) {
       setUser(null);
       if (err instanceof ApiError && err.status === 0) return setStatus('offline');
       try {
-        const { needsSetup } = await api('/auth/setup-status');
+        const { needsSetup, setupAllowedHere } = await api('/auth/setup-status');
+        setSetupAllowedHere(setupAllowedHere !== false);
         setStatus(needsSetup ? 'needs-setup' : 'signed-out');
       } catch {
         setStatus('offline');
@@ -59,8 +61,8 @@ export function AuthProvider({ children }) {
   const hasRole = useCallback((min) => !!user && RANK[user.role] >= RANK[min], [user]);
 
   const value = useMemo(
-    () => ({ user, status, login, setup, logout, refresh, hasRole }),
-    [user, status, login, setup, logout, refresh, hasRole],
+    () => ({ user, status, setupAllowedHere, login, setup, logout, refresh, hasRole }),
+    [user, status, setupAllowedHere, login, setup, logout, refresh, hasRole],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

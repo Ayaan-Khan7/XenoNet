@@ -52,6 +52,21 @@ test('fresh system needs setup', async () => {
   assert.equal(r.body.needsSetup, true);
 });
 
+test('setup is refused through a tunnel or proxy, even before any account exists', async () => {
+  for (const h of [{ 'x-forwarded-for': '203.0.113.9' }, { 'cf-connecting-ip': '203.0.113.9' }, { forwarded: 'for=203.0.113.9' }]) {
+    const status = await fetch(`${base}/auth/setup-status`, { headers: h }).then((r) => r.json());
+    assert.equal(status.needsSetup, true);
+    assert.equal(status.setupAllowedHere, false, JSON.stringify(h));
+    const r = await fetch(`${base}/auth/setup`, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(ADMIN),
+    });
+    assert.equal(r.status, 403, JSON.stringify(h));
+    assert.match((await r.json()).error.message, /XenoNet PC itself/);
+  }
+  const direct = await admin('GET', '/auth/setup-status');
+  assert.equal(direct.body.setupAllowedHere, true);
+});
+
 test('setup rejects a weak password', async () => {
   const r = await admin('POST', '/auth/setup', { ...ADMIN, password: 'short' });
   assert.equal(r.status, 400);

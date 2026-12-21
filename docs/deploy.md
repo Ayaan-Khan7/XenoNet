@@ -64,6 +64,12 @@ the backend and AI engine (the agent stops without it). To start again without l
 By default XenoNet listens on **127.0.0.1 only**: it can block hosts, so it is never put on a
 network by accident. Options, safest first:
 
+0. **Cloudflare quick tunnel** (tested): no account or domain needed.
+   `scripts\tunnel.ps1` starts it and prints a random `https://….trycloudflare.com` link (it can take
+   up to a minute to answer); `-Stop` ends it and `-Status` shows it. The link changes on every start,
+   and anyone who has it reaches the login page, so share it only with people you trust and give them
+   viewer accounts. The script refuses to start while XenoNet has no accounts, and the first admin
+   account can only ever be created on this PC directly (requests through a tunnel or proxy are refused).
 1. **Tailscale** (recommended): install it on this PC and on the devices that need access, then
    run `tailscale serve --bg 5000` on this PC. Only devices in your tailnet can open it, over HTTPS.
 2. **Cloudflare Tunnel**: a public HTTPS address. Anyone who knows it can reach the login page, so use
