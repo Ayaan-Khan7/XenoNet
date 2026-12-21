@@ -15,8 +15,9 @@ block. Reports summarise all of it.
 >   [`ai-engine/reports/`](ai-engine/reports/) and *Cross-domain result* below.
 > - The **investigation writer is a mock** (fixed rules, not an AI model). It is labelled as such everywhere, and
 >   the grounding check applies to any future real model.
-> - **Real firewall blocks** need the agent running as Administrator. They have been tested with a fake firewall,
->   not yet against the lab VM.
+> - **Real firewall blocks** need the agent running as Administrator. Tested for real once (2026-12-21): a 3-minute
+>   block of the lab VM created the two `XenoNet-*` rules, cut the VM off, and was removed automatically 12 s after
+>   expiry. The full app path (incident → approval → block) is tested with a fake agent.
 >
 > XenoNet never shows fake data. Simulated and replayed data is labelled as such on every page and report.
 
@@ -387,7 +388,7 @@ a single small run is not a benchmark, but it is a clear warning.
 | Lab scenarios & cross-domain evaluation | full run against the Ubuntu lab VM (2,559 flows); RF recall on lab attacks **0%** | — |
 | Incidents | correlation, severity, workflow, merge (simulation) | escalation by attack *types* on lab traffic (the RF finds none) |
 | AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
-| Containment & rules | rule → request → approval → expiry/lift (simulated) | **real Windows Firewall blocks** (fake firewall; needs lab + elevated agent) |
+| Containment & rules | rule → request → approval → expiry/lift (simulated); **real Windows Firewall block of the lab VM** via the elevated agent (applied, VM unreachable, auto-removed on expiry) | the whole chain from a *live* incident to a real block in one run |
 | Reports | summary and incident reports, Markdown and print | — |
 
 ## Testing
