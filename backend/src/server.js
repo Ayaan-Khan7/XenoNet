@@ -13,8 +13,9 @@ const app = createApp();
 const server = http.createServer(app);
 initSockets(server);
 
-server.listen(env.XENONET_BACKEND_PORT, () => {
-  logger.info(`XenoNet backend listening on http://localhost:${env.XENONET_BACKEND_PORT}`);
+server.listen(env.XENONET_BACKEND_PORT, env.XENONET_BACKEND_HOST, () => {
+  logger.info(`XenoNet backend listening on http://${env.XENONET_BACKEND_HOST}:${env.XENONET_BACKEND_PORT}`
+    + (env.NODE_ENV === 'production' ? ' (production)' : ''));
 });
 
 server.on('error', (err) => {

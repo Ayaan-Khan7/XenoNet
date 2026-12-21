@@ -84,6 +84,18 @@ Run services individually instead:
 | Backend | `npm run dev` (auto-restarts on change) |
 | Frontend | `npm run dev` |
 
+### Production (deployment on this PC)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # click Yes on the admin prompt (agent)
+powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
+```
+
+Builds the website once, and the backend serves it at **http://localhost:5000** (no dev server). It runs
+every service in the background with logs in `logs\`, uses Secure cookies, and refuses placeholder secrets.
+Optional auto-start at logon: `scripts\autostart.ps1`. Details, remote access and updating are in
+[`docs/deploy.md`](docs/deploy.md).
+
 ## Quick start (simulation, no lab needed)
 
 1. Follow *First-time setup* above, then run `scripts\dev-start.ps1` and open http://localhost:5173.
@@ -390,13 +402,14 @@ a single small run is not a benchmark, but it is a clear warning.
 | AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
 | Containment & rules | rule → request → approval → expiry/lift (simulated); **real Windows Firewall block of the lab VM** via the elevated agent (applied, VM unreachable, auto-removed on expiry) | the whole chain from a *live* incident to a real block in one run |
 | Reports | summary and incident reports, Markdown and print | — |
+| Production deployment | `start.ps1` / `stop.ps1` run end to end; built site served at :5000, Secure cookie login and live updates in Chrome, agent stopped through `/shutdown` | auto-start task (`autostart.ps1`); tunnel access |
 
 ## Testing
 
 ```powershell
-cd backend; npm test                                   # 69 tests: auth/RBAC/audit, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
+cd backend; npm test                                   # 75 tests: auth/RBAC/audit, production serving + secret checks, ingestion, devices/diagnostics, live APIs, ML detections, incidents, investigations, automation/containment, reports (fake AI engine and agent)
 cd ai-engine; .\.venv\Scripts\python.exe -m pytest tests  # 32 tests: CIC-IDS2017 cleaning, RF training/explanations, baseline, API security, lab evaluation, mock writer + grounding check
-cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 95 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall), lab SSH key login
+cd agent;   .\.venv\Scripts\python.exe -m pytest tests  # 98 tests: flows/features/replay/buffering + injection, ping/tracert/ARP parsers, verdict rules, sweep authorization, lab guard/caps/header-only capture, containment (fake firewall), lab SSH key login, shutdown endpoint
 ```
 
 Quick manual check: `curl http://localhost:5000/api/health` → every service `"up"`.
@@ -428,6 +441,7 @@ Details and the threat model are in [`docs/security.md`](docs/security.md). In s
 - [`docs/security.md`](docs/security.md): threat model and every safety control
 - [`docs/demo.md`](docs/demo.md): step-by-step demo in simulation mode
 - [`docs/lab.md`](docs/lab.md): VirtualBox lab, attack scenarios and cross-domain evaluation
+- [`docs/deploy.md`](docs/deploy.md): production mode on this PC, auto-start, remote access, updating
 
 ## Roadmap
 

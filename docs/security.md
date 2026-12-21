@@ -30,6 +30,17 @@ The agent works without administrator rights. They are needed only for:
 Start the agent elevated with `scripts\dev-start.ps1 -AdminAgent` only when you need these. Without rights, the
 Automation page says so and a real block fails with that reason. Nothing is faked.
 
+## Production mode (`scripts/start.ps1`)
+
+- The backend refuses to start with placeholder (`change-me…`), short (< 32 chars), low-variety or shared
+  secrets, and the session cookie gains the **Secure** flag.
+- Everything still listens on `127.0.0.1`. Remote access is meant to go through an HTTPS tunnel
+  (see `docs/deploy.md`), not by opening a port.
+- The agent's `POST /shutdown` is token-protected and localhost-only like its other actions. It only stops
+  the agent, so `stop.ps1` doesn't need admin rights.
+- The optional auto-start task runs `start.ps1` with admin rights at *your* logon only, so the agent can
+  apply blocks. Remove it with `scripts\autostart.ps1 -Remove`.
+
 ## Known limits
 
 - One PC, one agent; no TLS between local services (they only talk over `127.0.0.1`).

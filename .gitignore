@@ -34,3 +34,7 @@ Thumbs.db
 
 # Lab captures (Milestone 6): header-only pcaps, manifests, flow files
 lab/captures/
+
+# Production run (scripts/start.ps1): logs and process ids
+logs/
+run/

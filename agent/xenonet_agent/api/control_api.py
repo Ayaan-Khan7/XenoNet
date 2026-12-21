@@ -87,6 +87,16 @@ def create_app(pipeline: Pipeline | None, containment=None) -> FastAPI:
             "containment": _containment_status(),
         }
 
+    @app.post("/shutdown", status_code=status.HTTP_202_ACCEPTED)
+    def shutdown() -> dict:
+        """Clean stop (flush flows, stop the expiry thread). Lets scripts/stop.ps1 stop an
+        agent that runs as Administrator without needing admin rights itself."""
+        stop = getattr(app.state, "request_shutdown", None)
+        if stop is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "shutdown is not available in this process")
+        stop()
+        return {"stopping": True}
+
     def _containment_status() -> dict:
         if not containment:
             return {"available": False, "reason": "containment is not enabled in this process"}

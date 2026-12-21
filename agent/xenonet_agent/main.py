@@ -23,7 +23,14 @@ def main() -> None:
     logging.info("Starting XenoNet agent %s in %s mode", settings.agent_id, banner[settings.mode])
     app = create_app(Pipeline(settings))
     # 127.0.0.1 only: the control API is never reachable from the network.
-    uvicorn.run(app, host="127.0.0.1", port=settings.port, log_level="warning")
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=settings.port, log_level="warning"))
+
+    def request_shutdown() -> None:  # used by POST /shutdown (scripts/stop.ps1)
+        logging.info("Shutdown requested through the control API")
+        server.should_exit = True
+
+    app.state.request_shutdown = request_shutdown
+    server.run()
 
 
 if __name__ == "__main__":
