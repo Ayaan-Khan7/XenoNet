@@ -55,6 +55,9 @@ powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 -Remove  # turn o
 
 It creates one Task Scheduler task, `XenoNet`, for your account. It runs `start.ps1 -NoBrowser`
 30 s after logon with admin rights, so the agent can do firewall blocks without a prompt.
+Because every service then runs with admin rights, `stop.ps1` asks for admin rights once to stop
+the backend and AI engine (the agent stops without it). To start again without logging out:
+`Start-ScheduledTask -TaskName XenoNet`.
 
 ## Opening it from other devices
 

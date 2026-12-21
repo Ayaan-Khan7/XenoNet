@@ -402,7 +402,7 @@ a single small run is not a benchmark, but it is a clear warning.
 | AI investigation | mock writer, grounding check, questions (simulation) | running proposed checks on a *live* incident (fake agent) |
 | Containment & rules | rule → request → approval → expiry/lift (simulated); **real Windows Firewall block of the lab VM** via the elevated agent (applied, VM unreachable, auto-removed on expiry) | the whole chain from a *live* incident to a real block in one run |
 | Reports | summary and incident reports, Markdown and print | — |
-| Production deployment | `start.ps1` / `stop.ps1` run end to end; built site served at :5000, Secure cookie login and live updates in Chrome, agent stopped through `/shutdown` | auto-start task (`autostart.ps1`); tunnel access |
+| Production deployment | `start.ps1` / `stop.ps1` run end to end; built site served at :5000, Secure cookie login and live updates in Chrome, agent stopped through `/shutdown`; auto-start task (agent elevated, no prompt; `stop.ps1` elevates once) | tunnel access |
 
 ## Testing
 

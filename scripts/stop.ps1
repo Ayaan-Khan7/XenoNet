@@ -8,6 +8,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $run = Join-Path $root 'run'
 
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+$script:needsAdmin = $false
 function Get-EnvValue($name, $default) {
     $line = Get-Content (Join-Path $root '.env') | Where-Object { $_ -match "^\s*$name\s*=" } | Select-Object -First 1
     if ($line) { return ($line -split '=', 2)[1].Trim() } else { return $default }
@@ -23,6 +26,12 @@ function Stop-Service-OnPort($label, $port, [scriptblock]$isOurs) {
     $l = Get-Listener $port
     if (-not $l) { Say "$label`: not running"; return }
     $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $($l.OwningProcess)"
+    if (-not $proc.CommandLine -and -not $isAdmin) {
+        # Started with admin rights (e.g. by the auto-start task): Windows hides its details from us.
+        Say "$label`: runs with admin rights; stopping it needs admin rights" Yellow
+        $script:needsAdmin = $true
+        return
+    }
     if (-not (& $isOurs $proc)) {
         Say "$label`: port $port is used by another program ($($proc.Name), pid $($proc.ProcessId)); not stopping it" Yellow
         return
@@ -52,6 +61,19 @@ Stop-Service-OnPort 'backend' ([int](Get-EnvValue 'XENONET_BACKEND_PORT' '5000')
 Stop-Service-OnPort 'ai-engine' ([int](Get-EnvValue 'XENONET_AI_ENGINE_PORT' '8000')) {
     param($p) "$($p.CommandLine)" -like '*app.main*' -and (
         "$($p.ExecutablePath)" -eq $aiPython -or "$($p.CommandLine)" -like "*$aiPython*")
+}
+
+if ($script:needsAdmin) {
+    Say 'Asking for admin rights to stop the rest: click Yes on the Windows prompt.' Cyan
+    try {
+        Start-Process powershell -Verb RunAs -Wait -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+            "& '$PSCommandPath' *> '$(Join-Path $env:TEMP 'xenonet-stop.log')'")
+        Get-Content (Join-Path $env:TEMP 'xenonet-stop.log') | Where-Object { $_ -notmatch 'agent: not running' } | ForEach-Object { Say $_ }
+        Remove-Item (Join-Path $env:TEMP 'xenonet-stop.log') -Force -ErrorAction SilentlyContinue
+    } catch {
+        Say 'Admin rights were not granted; the backend and AI engine are still running.' Yellow
+    }
 }
 
 if (Test-Path $run) { Remove-Item (Join-Path $run '*.json') -Force -ErrorAction SilentlyContinue }
